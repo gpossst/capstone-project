@@ -171,8 +171,17 @@ body {
   background:
     radial-gradient(1100px 620px at -8% -10%, var(--hero-a), transparent 58%),
     radial-gradient(1050px 620px at 112% -12%, var(--hero-b), transparent 62%),
-    radial-gradient(720px 380px at 50% 115%, rgba(79, 184, 178, 0.1), transparent 68%),
-    linear-gradient(180deg, color-mix(in oklab, var(--sand) 68%, white) 0%, var(--foam) 44%, var(--bg-base) 100%);
+    radial-gradient(
+      720px 380px at 50% 115%,
+      rgba(79, 184, 178, 0.1),
+      transparent 68%
+    ),
+    linear-gradient(
+      180deg,
+      color-mix(in oklab, var(--sand) 68%, white) 0%,
+      var(--foam) 44%,
+      var(--bg-base) 100%
+    );
   overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -186,8 +195,16 @@ body::before {
   z-index: -1;
   opacity: 0.28;
   background:
-    radial-gradient(circle at 20% 15%, rgba(255, 255, 255, 0.8), transparent 34%),
-    radial-gradient(circle at 78% 26%, rgba(79, 184, 178, 0.2), transparent 42%),
+    radial-gradient(
+      circle at 20% 15%,
+      rgba(255, 255, 255, 0.8),
+      transparent 34%
+    ),
+    radial-gradient(
+      circle at 78% 26%,
+      rgba(79, 184, 178, 0.2),
+      transparent 42%
+    ),
     radial-gradient(circle at 42% 82%, rgba(47, 106, 74, 0.14), transparent 36%);
 }
 
@@ -260,7 +277,11 @@ pre code {
 }
 
 .feature-card {
-  background: linear-gradient(165deg, color-mix(in oklab, var(--surface-strong) 93%, white 7%), var(--surface));
+  background: linear-gradient(
+    165deg,
+    color-mix(in oklab, var(--surface-strong) 93%, white 7%),
+    var(--surface)
+  );
   box-shadow:
     0 1px 0 var(--inset-glint) inset,
     0 18px 34px rgba(30, 90, 72, 0.1),
@@ -275,7 +296,10 @@ pre code {
 button,
 .island-shell,
 a {
-  transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease,
+  transition:
+    background-color 180ms ease,
+    color 180ms ease,
+    border-color 180ms ease,
     transform 180ms ease;
 }
 
@@ -344,4 +368,154 @@ a {
     background-color: var(--background);
     color: var(--foreground);
   }
+}
+
+.auth-page {
+  min-height: 100dvh;
+  padding: 2rem 1.25rem;
+  color: var(--sea-ink);
+}
+.auth-map-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 600;
+}
+.auth-panel {
+  width: min(100%, 440px);
+  margin: clamp(2rem, 10vh, 6rem) auto;
+  padding: 2rem;
+  background: var(--surface-strong);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+}
+.auth-panel h1 {
+  font-size: clamp(2rem, 6vw, 2.5rem);
+  line-height: 1.15;
+  margin: 0 0 1rem;
+}
+.auth-description {
+  color: var(--sea-ink-soft);
+  margin-bottom: 2rem;
+}
+.auth-form fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 1.25rem;
+  min-width: 0;
+}
+.auth-form label {
+  display: grid;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.auth-form input {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  padding: 0.75rem;
+  background: var(--foam);
+  font-size: 1rem;
+}
+.auth-form input:focus-visible,
+.auth-page a:focus-visible,
+.account-menu a:focus-visible,
+button:focus-visible {
+  outline: 3px solid var(--lagoon-deep);
+  outline-offset: 3px;
+}
+.auth-button {
+  padding: 0.85rem;
+  border-radius: 0.5rem;
+  background: var(--sea-ink);
+  color: var(--foam);
+  font-weight: 700;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.auth-hint {
+  font-size: 0.8rem;
+  color: var(--sea-ink-soft);
+  margin-top: -0.75rem;
+}
+.auth-error {
+  color: #a32121;
+  font-size: 0.875rem;
+}
+.auth-switch {
+  margin-top: 1.5rem;
+  font-size: 0.875rem;
+}
+.auth-switch a {
+  font-weight: 700;
+  text-decoration: underline;
+}
+.account-details {
+  margin: 2rem 0;
+  overflow-wrap: anywhere;
+}
+.account-details dt {
+  font-size: 0.8rem;
+  color: var(--sea-ink-soft);
+}
+.account-details dd {
+  margin: 0.25rem 0 1.25rem;
+}
+.account-menu {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+  font-size: 0.875rem;
+}
+.account-menu button {
+  text-decoration: underline;
+  cursor: pointer;
+}
+.map-account {
+  position: fixed;
+  top: 1rem;
+  right: 1rem;
+  z-index: 1000;
+  padding: 0.75rem 1rem;
+  border-radius: 0.75rem;
+  background: var(--surface-strong);
+  border: 1px solid var(--line);
+}
+
+.map-location-status {
+  position: fixed;
+  bottom: 2rem;
+  left: 1rem;
+  z-index: 1000;
+  max-width: min(24rem, calc(100vw - 2rem));
+  padding: 0.75rem 1rem;
+  border-radius: 0.75rem;
+  background: var(--surface-strong);
+  border: 1px solid var(--line);
+  font-size: 0.875rem;
+}
+
+.map-location-status p {
+  margin: 0;
+}
+
+.map-location-button {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.map-location-status [role='status'] {
+  margin-top: 0.5rem;
+}
+
+.map-location-status p + p {
+  margin-top: 0.375rem;
+  color: var(--sea-ink-soft);
 }

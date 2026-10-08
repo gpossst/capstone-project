@@ -1,251 +1,71 @@
-Welcome to your new TanStack Start app!
+# Capstone web
 
-# Getting Started
+TanStack Start + React, Better Auth email/password authentication, and Drizzle over Cloudflare D1. Local development runs in the Workers runtime and connects to the configured remote D1 database (`remote: true` in `wrangler.jsonc`). Local app writes affect that database.
 
-To run this application:
+## Local setup
 
-```bash
+```sh
 npm install
+cp .dev.vars.example .dev.vars
+# Generate a secret with openssl rand -base64 32 and put it in .dev.vars.
+npx wrangler login
+npm run db:migrate:remote
 npm run dev
 ```
 
-# Building For Production
+Set `BETTER_AUTH_URL=http://localhost:3000` and a random `BETTER_AUTH_SECRET` of at least 32 characters. Keep `.dev.vars` private. Use the same hostname in your browser as in `BETTER_AUTH_URL`.
 
-To build this application for production:
+The map at `/` is public. `/signup` creates an account and signs in, `/login` signs in, and `/account` checks the session on the server before rendering. Auth endpoints live at `/api/auth/*`. Sign-out revokes the stored session. Passwords require 12–128 characters and are hashed by Better Auth. Sessions last seven days, refresh daily, and use HttpOnly cookies (Secure on HTTPS). Better Auth's origin/CSRF checks remain enabled. Rate limiting is enabled with D1 storage so counters persist across Workers isolates.
 
-```bash
-npm run build
+For private server functions, call `requireSession()` from `src/lib/auth.functions.ts` inside the handler, and scope database queries to the returned user ID. A route guard alone does not authorize API access.
+
+Email verification, password reset emails, and social login are not configured; they need an email delivery service or OAuth credentials. Accounts currently work without verified email.
+
+## Database changes
+
+The map loads released locations from D1 and shows a marker with a name and description popup for each. Seed ten fictional sample locations around Blacksburg with `npm run db:seed:remote` (or `npm run db:seed` for local D1). The seed can be rerun without duplicating matching sample locations.
+
+Edit `src/db/schema.ts`, then:
+
+```sh
+npm run db:generate
+npm run db:migrate:remote
 ```
 
-## Styling
+Commit the generated `drizzle/` SQL and metadata. D1 does not support interactive transactions; the Better Auth Drizzle adapter has transactions disabled. Existing starter `todos` schema is retained.
 
-This project uses [Tailwind CSS](https://tailwindcss.com/) for styling.
+`locations` stores a name, optional description and address, required latitude/longitude, a type (default `location`), and a required release date. Coordinates are decimal degrees, with database checks for valid ranges. Release dates and created/updated timestamps use UTC Unix milliseconds; Drizzle reads and writes them as JavaScript `Date` values. Created/updated timestamps are populated by Drizzle, so raw SQL inserts must supply them.
 
-### Removing Tailwind CSS
+`location_visits` stores each user's visit status separately, with one row per user/location, `visited` defaulting to false, and an optional `visitedAt` timestamp. A missing row also means unvisited. Set `visitedAt` when marking a location visited, and clear it when resetting the status. Deleting a user or location removes its associated visit records. Scope visit queries and updates to the authenticated user ID.
 
-If you prefer not to use Tailwind CSS:
+## Cloudflare deployment
 
-1. Remove the demo pages in `src/routes/demo/`
-2. Replace the Tailwind import in `src/styles.css` with your own styles
-3. Remove `tailwindcss()` from the plugins array in `vite.config.ts`
-4. Remove `@tailwindcss/vite` and `tailwindcss` from `package.json`
+```sh
+npx wrangler login
+npx wrangler d1 create capstone-db
+```
 
-## Linting & Formatting
+The current database is already configured in `wrangler.jsonc`; skip creation if using it. When creating a replacement, update the existing `DB` binding's `database_id` rather than adding another binding. The `DB` binding is used by Drizzle. Set your production origin and secret:
 
+```sh
+npx wrangler secret put BETTER_AUTH_SECRET
+npx wrangler secret put BETTER_AUTH_URL
+npm run db:migrate:remote
+npm run deploy
+```
 
-This project uses [eslint](https://eslint.org/) and [prettier](https://prettier.io/) for linting and formatting. Eslint is configured using [tanstack/eslint-config](https://tanstack.com/config/latest/docs/eslint). The following scripts are available:
+Use a fresh production secret and an HTTPS origin for `BETTER_AUTH_URL` (for example, your custom domain). Remote migrations and deployment affect the configured Cloudflare account. To use an isolated local database, set `remote: false` and run `npm run db:migrate`; local migration does not need credentials. Run `npm run cf:types` after changing bindings.
 
-```bash
+## Validation
+
+```sh
+npm run typecheck
 npm run lint
-npm run format
-npm run check
-```
-
-
-## Deploy with Nitro
-
-This project uses Nitro as a generic server adapter, so it can run on any Node-compatible host.
-
-```bash
 npm run build
-node dist/server/index.mjs
+# With npm run dev running and migrations applied to the configured database:
+npm run test:auth
 ```
 
-The build output is a self-contained Node server. To deploy, push the `dist/` directory to your host (Render, Fly.io, your own VPS, etc.) and run the server command above.
+The auth integration test targets localhost only. It covers anonymous access, protected-page redirects, password validation, sign-up, D1-backed sessions, invalid credentials, sign-in, CSRF rejection, and session revocation. Each run leaves a uniquely named test account in the configured D1 database, including remote D1 when `remote: true`.
 
-For host-specific presets (Vercel, Netlify, Cloudflare, AWS Lambda, etc.) and tuning, see https://v3.nitro.build/deploy.
-
-
-## Shadcn
-
-Add components using the latest version of [Shadcn](https://ui.shadcn.com/).
-
-```bash
-pnpm dlx shadcn@latest add button
-```
-
-
-## Setting up Better Auth
-
-1. Generate and set the `BETTER_AUTH_SECRET` environment variable in your `.env.local`:
-
-   ```bash
-   npx -y @better-auth/cli secret
-   ```
-
-2. Visit the [Better Auth documentation](https://www.better-auth.com) to unlock the full potential of authentication in your app.
-
-### Adding a Database (Optional)
-
-Better Auth can work in stateless mode, but to persist user data, add a database:
-
-```typescript
-// src/lib/auth.ts
-import { betterAuth } from "better-auth";
-import { Pool } from "pg";
-
-export const auth = betterAuth({
-  database: new Pool({
-    connectionString: process.env.DATABASE_URL,
-  }),
-  // ... rest of config
-});
-```
-
-Then run migrations:
-
-```bash
-npx -y @better-auth/cli migrate
-```
-
-
-
-## Routing
-
-This project uses [TanStack Router](https://tanstack.com/router) with file-based routing. Routes are managed as files in `src/routes`.
-
-### Adding A Route
-
-To add a new route to your application just add a new file in the `./src/routes` directory.
-
-TanStack will automatically generate the content of the route file for you.
-
-Now that you have two routes you can use a `Link` component to navigate between them.
-
-### Adding Links
-
-To use SPA (Single Page Application) navigation you will need to import the `Link` component from `@tanstack/react-router`.
-
-```tsx
-import { Link } from "@tanstack/react-router";
-```
-
-Then anywhere in your JSX you can use it like so:
-
-```tsx
-<Link to="/about">About</Link>
-```
-
-This will create a link that will navigate to the `/about` route.
-
-More information on the `Link` component can be found in the [Link documentation](https://tanstack.com/router/v1/docs/framework/react/api/router/linkComponent).
-
-### Using A Layout
-
-In the File Based Routing setup the layout is located in `src/routes/__root.tsx`. Anything you add to the root route will appear in all the routes. The route content will appear in the JSX where you render `{children}` in the `shellComponent`.
-
-Here is an example layout that includes a header:
-
-```tsx
-import { HeadContent, Scripts, createRootRoute } from '@tanstack/react-router'
-
-export const Route = createRootRoute({
-  head: () => ({
-    meta: [
-      { charSet: 'utf-8' },
-      { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-      { title: 'My App' },
-    ],
-  }),
-  shellComponent: ({ children }) => (
-    <html lang="en">
-      <head>
-        <HeadContent />
-      </head>
-      <body>
-        <header>
-          <nav>
-            <Link to="/">Home</Link>
-            <Link to="/about">About</Link>
-          </nav>
-        </header>
-        {children}
-        <Scripts />
-      </body>
-    </html>
-  ),
-})
-```
-
-More information on layouts can be found in the [Layouts documentation](https://tanstack.com/router/latest/docs/framework/react/guide/routing-concepts#layouts).
-
-## Server Functions
-
-TanStack Start provides server functions that allow you to write server-side code that seamlessly integrates with your client components.
-
-```tsx
-import { createServerFn } from '@tanstack/react-start'
-
-const getServerTime = createServerFn({
-  method: 'GET',
-}).handler(async () => {
-  return new Date().toISOString()
-})
-
-// Use in a component
-function MyComponent() {
-  const [time, setTime] = useState('')
-  
-  useEffect(() => {
-    getServerTime().then(setTime)
-  }, [])
-  
-  return <div>Server time: {time}</div>
-}
-```
-
-## API Routes
-
-You can create API routes by using the `server` property in your route definitions:
-
-```tsx
-import { createFileRoute } from '@tanstack/react-router'
-import { json } from '@tanstack/react-start'
-
-export const Route = createFileRoute('/api/hello')({
-  server: {
-    handlers: {
-      GET: () => json({ message: 'Hello, World!' }),
-    },
-  },
-})
-```
-
-## Data Fetching
-
-There are multiple ways to fetch data in your application. You can use TanStack Query to fetch data from a server. But you can also use the `loader` functionality built into TanStack Router to load the data for a route before it's rendered.
-
-For example:
-
-```tsx
-import { createFileRoute } from '@tanstack/react-router'
-
-export const Route = createFileRoute('/people')({
-  loader: async () => {
-    const response = await fetch('https://swapi.dev/api/people')
-    return response.json()
-  },
-  component: PeopleComponent,
-})
-
-function PeopleComponent() {
-  const data = Route.useLoaderData()
-  return (
-    <ul>
-      {data.results.map((person) => (
-        <li key={person.name}>{person.name}</li>
-      ))}
-    </ul>
-  )
-}
-```
-
-Loaders simplify your data fetching logic dramatically. Check out more information in the [Loader documentation](https://tanstack.com/router/latest/docs/framework/react/guide/data-loading#loader-parameters).
-
-
-
-# Learn More
-
-You can learn more about all of the offerings from TanStack in the [TanStack documentation](https://tanstack.com).
-
-For TanStack Start specific documentation, visit [TanStack Start](https://tanstack.com/start).
+References: [Better Auth TanStack integration](https://better-auth.com/docs/integrations/tanstack), [Drizzle D1](https://orm.drizzle.team/docs/connect-cloudflare-d1), [Cloudflare TanStack Start](https://developers.cloudflare.com/workers/framework-guides/web-apps/tanstack-start/).

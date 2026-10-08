@@ -1,0 +1,119 @@
+import { useState } from 'react'
+import { Link, useRouter } from '@tanstack/react-router'
+import { MapPin } from 'lucide-react'
+import type { FormEvent } from 'react'
+import { authClient } from '#/lib/auth-client'
+
+export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
+  const signup = mode === 'signup'
+  const router = useRouter()
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (pending) return
+    const data = new FormData(event.currentTarget)
+    setPending(true)
+    setError('')
+    try {
+      const credentials = {
+        email: String(data.get('email')).trim(),
+        password: String(data.get('password')),
+      }
+      const result = signup
+        ? await authClient.signUp.email({
+            ...credentials,
+            name: String(data.get('name')).trim(),
+          })
+        : await authClient.signIn.email(credentials)
+      if (result.error) {
+        setError(
+          result.error.message ||
+            'Unable to sign in. Check your details and try again.',
+        )
+        return
+      }
+      await router.invalidate()
+      await router.navigate({ to: '/account' })
+    } catch {
+      setError('Unable to connect. Please try again.')
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <main className="auth-page">
+      <Link to="/" className="auth-map-link">
+        <MapPin size={20} aria-hidden="true" /> Back to the map
+      </Link>
+      <section className="auth-panel" aria-labelledby="auth-title">
+        <h1 id="auth-title" className="display-title">
+          {signup ? 'Create your account' : 'Welcome back'}
+        </h1>
+        <p className="auth-description">
+          {signup
+            ? 'A place of your own, wherever you go.'
+            : 'Sign in to your account and keep exploring.'}
+        </p>
+        <form onSubmit={submit} className="auth-form" aria-busy={pending}>
+          <fieldset disabled={pending}>
+            {signup && (
+              <label>
+                Name
+                <input
+                  name="name"
+                  autoComplete="name"
+                  required
+                  maxLength={100}
+                />
+              </label>
+            )}
+            <label>
+              Email
+              <input
+                name="email"
+                type="email"
+                autoComplete="email"
+                required
+                maxLength={254}
+              />
+            </label>
+            <label>
+              Password
+              <input
+                name="password"
+                type="password"
+                autoComplete={signup ? 'new-password' : 'current-password'}
+                required
+                minLength={signup ? 12 : undefined}
+                maxLength={128}
+                aria-describedby={signup ? 'password-hint' : undefined}
+              />
+            </label>
+            {signup && (
+              <p id="password-hint" className="auth-hint">
+                Use at least 12 characters.
+              </p>
+            )}
+            {error && (
+              <p role="alert" className="auth-error">
+                {error}
+              </p>
+            )}
+            <button className="auth-button" type="submit">
+              {pending ? 'Please wait…' : signup ? 'Create account' : 'Sign in'}
+            </button>
+          </fieldset>
+        </form>
+        <p className="auth-switch">
+          {signup ? 'Already have an account? ' : 'New here? '}
+          <Link to={signup ? '/login' : '/signup'}>
+            {signup ? 'Sign in' : 'Create an account'}
+          </Link>
+        </p>
+      </section>
+    </main>
+  )
+}

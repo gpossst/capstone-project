@@ -1,0 +1,16 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "capstone-project",
+  "main": "@tanstack/react-start/server-entry",
+  "compatibility_date": "2026-10-07",
+  "compatibility_flags": ["nodejs_compat"],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "capstone-db",
+      "database_id": "56dcb9b5-d9dd-41af-b5cf-188a3f19f8f7",
+      "migrations_dir": "drizzle",
+      "remote": true,
+    },
+  ],
+}

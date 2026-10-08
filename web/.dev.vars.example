@@ -1,0 +1,3 @@
+# Copy to .dev.vars and replace the secret (openssl rand -base64 32).
+BETTER_AUTH_SECRET=replace-with-a-random-secret-at-least-32-characters
+BETTER_AUTH_URL=http://localhost:3000

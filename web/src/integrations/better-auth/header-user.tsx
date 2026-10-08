@@ -1,37 +1,45 @@
+import { useState } from 'react'
+import { Link, useRouter } from '@tanstack/react-router'
 import { authClient } from '#/lib/auth-client'
 
 export default function BetterAuthHeader() {
   const { data: session, isPending } = authClient.useSession()
+  const router = useRouter()
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
 
-  if (isPending) {
-    return (
-      <div className="h-8 w-8 bg-neutral-100 dark:bg-neutral-800 animate-pulse" />
-    )
+  async function signOut() {
+    setPending(true)
+    setError('')
+    try {
+      const result = await authClient.signOut()
+      if (result.error) {
+        setError('Unable to sign out. Please try again.')
+        return
+      }
+      await router.invalidate()
+      await router.navigate({ to: '/' })
+    } catch {
+      setError('Unable to connect. Please try again.')
+    } finally {
+      setPending(false)
+    }
   }
 
-  if (session?.user) {
-    return (
-      <div className="flex items-center gap-2">
-        {session.user.image ? (
-          <img src={session.user.image} alt="" className="h-8 w-8" />
-        ) : (
-          <div className="h-8 w-8 bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center">
-            <span className="text-xs font-medium text-neutral-600 dark:text-neutral-400">
-              {session.user.name?.charAt(0).toUpperCase() || 'U'}
-            </span>
-          </div>
-        )}
-        <button
-          onClick={() => {
-            void authClient.signOut()
-          }}
-          className="flex-1 h-9 px-4 text-sm font-medium bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-50 border border-neutral-300 dark:border-neutral-700 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors"
-        >
-          Sign out
-        </button>
-      </div>
-    )
-  }
+  if (isPending) return <span role="status">Loading account…</span>
+  if (!session) return <Link to="/login">Sign in</Link>
 
-  return null
+  return (
+    <div className="account-menu">
+      <Link to="/account">{session.user.name}</Link>
+      <button type="button" onClick={signOut} disabled={pending}>
+        {pending ? 'Signing out…' : 'Sign out'}
+      </button>
+      {error && (
+        <p role="alert" className="auth-error">
+          {error}
+        </p>
+      )}
+    </div>
+  )
 }
