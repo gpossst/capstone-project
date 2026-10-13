@@ -4,37 +4,39 @@ TanStack Start + React, Better Auth email/password authentication, and Drizzle o
 
 ## TODO
 
-### Map and visits
-
-- [ ] Server functions to read and set the signed-in user's visit status (`location_visits` table exists, nothing reads or writes it yet). Use `requireSession()` and scope to the user ID.
-- [ ] Show visited/unvisited state on map markers and a "Mark visited" action in the popup.
-- [ ] Decide whether marking a visit requires being near the location (geolocation check on the server) or is honor-system.
-- [ ] Show `address` and `type` in popups; `getLocations` currently selects only name, description, and coordinates.
-- [ ] Visit history/progress on `/account`.
-
-### Submissions (users suggest locations)
-
-- [ ] `location_submissions` table: submitter user ID, name, description, address, latitude/longitude (same range checks as `locations`), status (`pending` / `accepted` / `rejected`), reviewer ID, review note, reviewed-at, created/updated timestamps. Generate and apply the migration.
-- [ ] Signed-in submit form: pick a point on the map (or use current location), enter name/description/address. Validate input on the server.
-- [ ] Limit submissions per user (rate limit or max pending count).
-- [ ] Let users see the status of their own submissions on `/account`.
+Admins create locations and give each a release date in the admin app. Once a location is released, users must be physically at it to upload a submission, and each submission belongs to that location. Admins review the submissions.
 
 ### Admin app
 
 - [ ] Admin role: Better Auth `admin` plugin (adds `role`, banning, impersonation) or a plain `role` column on `user`. Add a `requireAdmin()` helper next to `requireSession()` and call it in every admin server function.
 - [ ] Decide on shape: `/admin/*` routes in this app (simplest, shares auth and D1) or a separate Worker bound to the same D1 database.
 - [ ] Bootstrap the first admin (one-off SQL or script), since nobody can grant the role through the UI initially.
-- [ ] Submission queue: list pending submissions with a map preview; accept (creates a `locations` row with a chosen type and release date, marks the submission accepted) or reject with a note. D1 has no interactive transactions, so do both writes with `db.batch()`.
-- [ ] Locations CRUD: create, edit, delete, set release date/type, including unreleased locations.
+- [ ] Locations CRUD: create (pick the point on a map), edit, delete, set name/description/address/type and release date. List unreleased locations too. This replaces seeding with `seeds/blacksburg.sql`.
+- [ ] Decide each location's submission radius (one global value, or a `radius_meters` column per location).
+- [ ] Submission review: list submissions by location or status, view the upload, accept or reject with a note.
 - [ ] Users: list, search, change role, ban/delete.
-- [ ] Optional: per-location visit counts.
+
+### Submissions (users upload from a location)
+
+- [ ] Decide what a submission contains (photo, text, or both). Photos need storage: add an R2 bucket binding and store the object key on the submission.
+- [ ] `submissions` table: `location_id` (FK to `locations`, cascade delete), submitter user ID, content/upload key, submitted latitude/longitude and accuracy, status (`pending` / `accepted` / `rejected`), reviewer ID, review note, reviewed-at, created/updated timestamps. Generate and apply the migration.
+- [ ] Submit server function: `requireSession()`, reject unreleased locations, and compute the distance from the submitted coordinates to the location on the server. Reject anything outside the radius. Browser geolocation can be spoofed, so treat this as a deterrent and rely on admin review as the real check.
+- [ ] Decide whether a user can submit to the same location more than once (unique index on user + location if not), and rate limit uploads.
+- [ ] Map: "Submit from here" action in a released location's popup, enabled only when the user's current position is within the radius. Show the distance otherwise.
+- [ ] Let users see their own submissions and statuses on `/account`.
+
+### Visits
+
+- [ ] Decide what `location_visits` means now: probably set it when a submission is accepted (do both writes in one `db.batch()`, since D1 has no interactive transactions), or drop the table and derive visits from accepted submissions.
+- [ ] Show visited/unvisited state on map markers and progress on `/account`.
+- [ ] Show `address` and `type` in popups; `getLocations` currently selects only name, description, and coordinates.
 
 ### Cleanup and quality
 
 - [ ] Drop the starter `todos` table.
 - [ ] Render TanStack devtools only in development (`__root.tsx` renders them unconditionally).
 - [ ] Email verification and password reset (needs an email provider).
-- [ ] Tests for visits, submissions, and admin authorization (non-admins get 401/403 from every admin server function).
+- [ ] Tests: admin authorization (non-admins get 401/403 from every admin server function), submissions rejected for unreleased locations or from outside the radius.
 
 ## Local setup
 
