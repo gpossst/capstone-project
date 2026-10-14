@@ -73,7 +73,7 @@ function uploadForm(location, fields = {}, bytes = photoBytes) {
   return form
 }
 
-test('upload proximity, validation, ownership, private R2 photos and account history', async () => {
+async function releasedLocation() {
   // Read released markers using the existing map endpoint.
   const module = await (
     await fetch(`${origin}/src/lib/locations.functions.ts`)
@@ -90,7 +90,11 @@ test('upload proximity, validation, ownership, private R2 photos and account his
     plugins: createDefaultSerovalPlugins(),
   })
   assert.ok(locations.length, 'Seed a released location first')
-  const location = locations[0]
+  return locations[0]
+}
+
+test('upload proximity, validation, ownership, private R2 photos and account history', async () => {
+  const location = await releasedLocation()
 
   const anonymous = await serverFunction(
     'submitPhoto',
@@ -102,6 +106,7 @@ test('upload proximity, validation, ownership, private R2 photos and account his
   assert.equal((await serverFunction('getMySubmissions')).status, 401)
 
   const cookie = await signup()
+  const invalidCookie = await signup()
   for (const [fields, bytes, message] of [
     [{ latitude: location.latitude + 0.001 }, photoBytes, /within 100 feet/],
     [{ locationId: 999999 }, photoBytes, /unavailable/],
@@ -115,7 +120,7 @@ test('upload proximity, validation, ownership, private R2 photos and account his
   ]) {
     const rejected = await serverFunction(
       'submitPhoto',
-      cookie,
+      invalidCookie,
       uploadForm(location, fields, bytes),
     )
     assert.ok(rejected.error)
@@ -168,4 +173,85 @@ test('upload proximity, validation, ownership, private R2 photos and account his
   assert.ok(html.includes('Your submissions'))
   assert.ok(html.includes(location.name))
   assert.ok(html.includes('pending'))
+})
+
+test('authentication runs before validation, including forged and revoked sessions', async () => {
+  assert.equal(
+    (await serverFunction('submitPhoto', undefined, new FormData())).status,
+    401,
+  )
+  assert.equal(
+    (
+      await serverFunction(
+        'submitPhoto',
+        'better-auth.session_token=forged',
+        new FormData(),
+      )
+    ).status,
+    401,
+  )
+  const cookie = await signup()
+  const signout = await fetch(`${origin}/api/auth/sign-out`, {
+    method: 'POST',
+    headers: {
+      Origin: origin,
+      Cookie: cookie,
+      'Content-Type': 'application/json',
+    },
+    body: '{}',
+  })
+  assert.equal(signout.status, 200)
+  assert.equal(
+    (await serverFunction('submitPhoto', cookie, new FormData())).status,
+    401,
+  )
+})
+
+test('parallel upload requests share the per-user limit and blocked attempts write no submissions', async () => {
+  const location = await releasedLocation()
+  const cookie = await signup()
+  const responses = await Promise.all(
+    Array.from({ length: 8 }, () =>
+      serverFunction('submitPhoto', cookie, uploadForm(location)),
+    ),
+  )
+  assert.equal(
+    responses.filter((response) => response.status === 200).length,
+    5,
+  )
+  const blocked = responses.filter((response) => response.status === 429)
+  assert.equal(blocked.length, 3)
+  for (const response of blocked) {
+    assert.match(response.error.message, /Upload limit reached/)
+    assert.match(response.error.message, /Try again in (?:[1-9]|10) minute/)
+  }
+  const invalid = await serverFunction('submitPhoto', cookie, new FormData())
+  assert.equal(invalid.status, 429)
+  assert.equal(
+    (await serverFunction('getMySubmissions', cookie)).result.length,
+    5,
+  )
+  const otherCookie = await signup()
+  assert.equal(
+    (await serverFunction('submitPhoto', otherCookie, uploadForm(location)))
+      .status,
+    200,
+  )
+})
+
+test('failed upload attempts also exhaust the limit', async () => {
+  const location = await releasedLocation()
+  const cookie = await signup()
+  for (let i = 0; i < 5; i++) {
+    const invalid = await serverFunction('submitPhoto', cookie, new FormData())
+    assert.match(invalid.error.message, /Missing locationId/)
+  }
+  assert.equal(
+    (await serverFunction('submitPhoto', cookie, uploadForm(location))).status,
+    429,
+  )
+  assert.deepEqual(
+    (await serverFunction('getMySubmissions', cookie)).result,
+    [],
+  )
 })

@@ -135,3 +135,5 @@ AUTH_TEST_ORIGIN=http://localhost:3001 npm run test:auth
 ```
 
 Integration checks exercise authentication, invalid/out-of-range uploads, unreleased markers, real local R2 retrieval, owner-only photo access, account history, and cross-user isolation. Test accounts and photos remain in `.wrangler/submissions-test`. Unit tests run without a dev server.
+
+Uploads require a valid server-side login session before input validation or storage access. Each user gets five upload attempts in a ten-minute window, starting with their first attempt; failed attempts count. A separate D1 `upload_rate_limits` table reserves each attempt with an atomic upsert, so parallel requests and separate Workers share the limit. Rejected requests return HTTP 429 with a message showing how long to wait. Rejections do not extend the window, and Better Auth counter cleanup cannot reset upload limits. Apply the included database migration before deploying this change.

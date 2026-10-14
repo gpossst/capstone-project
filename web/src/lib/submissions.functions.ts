@@ -1,10 +1,14 @@
-import { createServerFn } from '@tanstack/react-start'
-import { getRequestHeader } from '@tanstack/react-start/server'
+import { createMiddleware, createServerFn } from '@tanstack/react-start'
+import {
+  getRequestHeader,
+  setResponseStatus,
+} from '@tanstack/react-start/server'
 import { env } from 'cloudflare:workers'
 import { and, desc, eq, lte } from 'drizzle-orm'
 import { getDb } from '#/db'
 import { locations, submissions } from '#/db/schema'
 import { requireSession } from './auth.functions'
+import { reserveUploadAttempt } from './upload-rate-limit'
 import {
   MAX_PHOTO_BYTES,
   SUBMISSION_RADIUS_METERS,
@@ -14,10 +18,24 @@ import {
 } from './submissions'
 import type { AllowedPhotoType } from './submissions'
 
-export const submitPhoto = createServerFn({ method: 'POST' })
-  .validator(validateUpload)
-  .handler(async ({ data }) => {
+const uploadMiddleware = createMiddleware({ type: 'function' }).server(
+  async ({ next }) => {
     const session = await requireSession()
+    const retryAfter = await reserveUploadAttempt(env.DB, session.user.id)
+    if (retryAfter > 0) {
+      setResponseStatus(429)
+      throw new Error(
+        `Upload limit reached. Try again in ${Math.ceil(retryAfter / 60)} minute(s).`,
+      )
+    }
+    return next({ context: { uploadUserId: session.user.id } })
+  },
+)
+
+export const submitPhoto = createServerFn({ method: 'POST' })
+  .middleware([uploadMiddleware])
+  .validator(validateUpload)
+  .handler(async ({ data, context }) => {
     const form = data
     const contentLength = Number(getRequestHeader('content-length'))
     if (
@@ -58,15 +76,15 @@ export const submitPhoto = createServerFn({ method: 'POST' })
     }
 
     const id = crypto.randomUUID()
-    const key = `submissions/${session.user.id}/${id}`
+    const key = `submissions/${context.uploadUserId}/${id}`
     await env.SUBMISSIONS_BUCKET.put(key, bytes, {
       httpMetadata: { contentType: form.photo.type },
-      customMetadata: { ownerId: session.user.id, submissionId: id },
+      customMetadata: { ownerId: context.uploadUserId, submissionId: id },
     })
     try {
       await db.insert(submissions).values({
         id,
-        userId: session.user.id,
+        userId: context.uploadUserId,
         locationId: form.locationId,
         latitude: form.latitude,
         longitude: form.longitude,

@@ -222,3 +222,11 @@ export const submissions = sqliteTable(
     check('submissions_accuracy_check', sql`${table.accuracy} >= 0`),
   ],
 )
+
+export const uploadRateLimits = sqliteTable('upload_rate_limits', {
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => user.id, { onDelete: 'cascade' }),
+  count: integer('count').notNull(),
+  windowStartedAt: timestamp('window_started_at').notNull(),
+})
