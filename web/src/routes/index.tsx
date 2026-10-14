@@ -9,12 +9,9 @@ import BetterAuthHeader from '#/integrations/better-auth/header-user'
 import { getLocations } from '#/lib/locations.functions'
 
 import { authClient } from '#/lib/auth-client'
+import { optimizePhoto } from '#/lib/optimize-photo'
 import { submitPhoto } from '#/lib/submissions.functions'
-import {
-  distanceMeters,
-  SUBMISSION_RADIUS_METERS,
-  MAX_PHOTO_BYTES,
-} from '#/lib/submissions'
+import { distanceMeters, SUBMISSION_RADIUS_METERS } from '#/lib/submissions'
 
 const BLACKSBURG: [number, number] = [37.2296, -80.4139]
 
@@ -28,7 +25,10 @@ function Home() {
   const { data: session } = authClient.useSession()
   const photoInput = useRef<HTMLInputElement>(null)
   const [position, setPosition] = useState<GeolocationPosition | null>(null)
-  const [uploading, setUploading] = useState(false)
+  const [uploadState, setUploadState] = useState<
+    'preparing' | 'uploading' | null
+  >(null)
+  const uploading = uploadState !== null
   const [uploadMessage, setUploadMessage] = useState('')
   const [uploadError, setUploadError] = useState('')
   const nearby = position
@@ -63,12 +63,9 @@ function Home() {
     const location = target
     setUploadError('')
     setUploadMessage('')
-    if (photo.size > MAX_PHOTO_BYTES) {
-      setUploadError('Choose a photo smaller than 10 MB.')
-      return
-    }
-    setUploading(true)
+    setUploadState('preparing')
     try {
+      const optimized = await optimizePhoto(photo)
       // Recheck at upload time: a user may walk away while choosing a photo.
       const fresh = await new Promise<GeolocationPosition>((resolve, reject) =>
         navigator.geolocation.getCurrentPosition(resolve, reject, {
@@ -93,7 +90,8 @@ function Home() {
       data.set('latitude', String(fresh.coords.latitude))
       data.set('longitude', String(fresh.coords.longitude))
       data.set('accuracy', String(fresh.coords.accuracy))
-      data.set('photo', photo)
+      data.set('photo', optimized)
+      setUploadState('uploading')
       await submitPhoto({ data })
       setUploadMessage(
         `Photo submitted for ${location.name}. It is pending review.`,
@@ -105,7 +103,7 @@ function Home() {
           : 'Unable to upload. Check location access and your connection, then try again.',
       )
     } finally {
-      setUploading(false)
+      setUploadState(null)
     }
   }
 
@@ -281,7 +279,11 @@ function Home() {
                   disabled={uploading}
                   onClick={() => photoInput.current?.click()}
                 >
-                  {uploading ? 'Uploading photo…' : 'Upload a photo'}
+                  {uploadState === 'preparing'
+                    ? 'Preparing photo…'
+                    : uploadState === 'uploading'
+                      ? 'Uploading photo…'
+                      : 'Upload a photo'}
                 </button>
                 <input
                   ref={photoInput}
@@ -297,7 +299,9 @@ function Home() {
                     if (photo) void upload(photo)
                   }}
                 />
-                <p className="upload-hint">JPEG, PNG or WebP · up to 10 MB</p>
+                <p className="upload-hint">
+                  JPEG, PNG or WebP · up to 20 MB · compressed before upload
+                </p>
               </>
             ) : (
               <Link to="/login" className="upload-signin">

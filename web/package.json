@@ -22,7 +22,7 @@
     "cf:types": "wrangler types",
     "deploy": "npm run build && wrangler deploy",
     "test:auth": "node --test tests/auth.test.mjs",
-    "test:submissions": "node --import tsx --test tests/submissions.test.mjs",
+    "test:submissions": "node --import tsx --test tests/submissions.test.mjs tests/optimize-photo.test.mjs",
     "dev:test": "vite dev --config vite.test.config.ts --port 3001 --strictPort",
     "db:setup:test": "wrangler d1 migrations apply DB --local --config tests/wrangler.jsonc --persist-to .wrangler/submissions-test && wrangler d1 execute DB --local --config tests/wrangler.jsonc --persist-to .wrangler/submissions-test --file seeds/blacksburg.sql && wrangler d1 execute DB --local --config tests/wrangler.jsonc --persist-to .wrangler/submissions-test --file tests/fixtures/submissions.sql",
     "test:submissions:integration": "node --test tests/submissions.integration.test.mjs"
