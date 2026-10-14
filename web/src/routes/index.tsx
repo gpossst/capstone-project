@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute } from '@tanstack/react-router'
+import { Link, createFileRoute } from '@tanstack/react-router'
 import type { Map as LeafletMap } from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import markerIcon from 'leaflet/dist/images/marker-icon.png'
@@ -7,6 +7,14 @@ import markerIconRetina from 'leaflet/dist/images/marker-icon-2x.png'
 import markerShadow from 'leaflet/dist/images/marker-shadow.png'
 import BetterAuthHeader from '#/integrations/better-auth/header-user'
 import { getLocations } from '#/lib/locations.functions'
+
+import { authClient } from '#/lib/auth-client'
+import { submitPhoto } from '#/lib/submissions.functions'
+import {
+  distanceMeters,
+  SUBMISSION_RADIUS_METERS,
+  MAX_PHOTO_BYTES,
+} from '#/lib/submissions'
 
 const BLACKSBURG: [number, number] = [37.2296, -80.4139]
 
@@ -17,6 +25,90 @@ export const Route = createFileRoute('/')({
 
 function Home() {
   const locations = Route.useLoaderData()
+  const { data: session } = authClient.useSession()
+  const photoInput = useRef<HTMLInputElement>(null)
+  const [position, setPosition] = useState<GeolocationPosition | null>(null)
+  const [uploading, setUploading] = useState(false)
+  const [uploadMessage, setUploadMessage] = useState('')
+  const [uploadError, setUploadError] = useState('')
+  const nearby = position
+    ? locations.filter(
+        (location) =>
+          distanceMeters(
+            position.coords.latitude,
+            position.coords.longitude,
+            location.latitude,
+            location.longitude,
+          ) <= SUBMISSION_RADIUS_METERS,
+      )
+    : []
+  const [selectedLocationId, setSelectedLocationId] = useState<number | null>(
+    null,
+  )
+  const target =
+    nearby.find((location) => location.id === selectedLocationId) ??
+    nearby.find((_, index) => index === 0)
+
+  useEffect(() => {
+    if (!position) return
+    const timeout = window.setTimeout(
+      () => setPosition(null),
+      Math.max(0, position.timestamp + 30_000 - Date.now()),
+    )
+    return () => window.clearTimeout(timeout)
+  }, [position])
+
+  async function upload(photo: File) {
+    if (!target) return
+    const location = target
+    setUploadError('')
+    setUploadMessage('')
+    if (photo.size > MAX_PHOTO_BYTES) {
+      setUploadError('Choose a photo smaller than 10 MB.')
+      return
+    }
+    setUploading(true)
+    try {
+      // Recheck at upload time: a user may walk away while choosing a photo.
+      const fresh = await new Promise<GeolocationPosition>((resolve, reject) =>
+        navigator.geolocation.getCurrentPosition(resolve, reject, {
+          enableHighAccuracy: true,
+          maximumAge: 0,
+          timeout: 15_000,
+        }),
+      )
+      setPosition(fresh)
+      if (
+        distanceMeters(
+          fresh.coords.latitude,
+          fresh.coords.longitude,
+          location.latitude,
+          location.longitude,
+        ) > SUBMISSION_RADIUS_METERS
+      ) {
+        throw new Error('Move within 100 feet of this marker and try again.')
+      }
+      const data = new FormData()
+      data.set('locationId', String(location.id))
+      data.set('latitude', String(fresh.coords.latitude))
+      data.set('longitude', String(fresh.coords.longitude))
+      data.set('accuracy', String(fresh.coords.accuracy))
+      data.set('photo', photo)
+      await submitPhoto({ data })
+      setUploadMessage(
+        `Photo submitted for ${location.name}. It is pending review.`,
+      )
+    } catch (error) {
+      setUploadError(
+        error instanceof Error
+          ? error.message
+          : 'Unable to upload. Check location access and your connection, then try again.',
+      )
+    } finally {
+      setUploading(false)
+    }
+  }
+
   const container = useRef<HTMLDivElement>(null)
   const requestLocation = useRef<(() => void) | null>(null)
   const [mapReady, setMapReady] = useState(false)
@@ -91,9 +183,11 @@ function Home() {
         let centered = false
         setLocationMessage('Finding your location…')
         watch = navigator.geolocation.watchPosition(
-          ({ coords }) => {
+          (fix) => {
+            const { coords } = fix
             if (disposed) return
             setLocationMessage(null)
+            setPosition(fix)
             const here: [number, number] = [coords.latitude, coords.longitude]
             if (!marker) {
               marker = L.circleMarker(here, {
@@ -115,6 +209,7 @@ function Home() {
           },
           (err) => {
             if (disposed) return
+            setPosition(null)
             const messages: Record<number, string> = {
               1: 'Location access is blocked by your browser or device. Enable location access in both settings, then try again.',
               2: 'Your device could not determine your location. Check that location services are enabled.',
@@ -124,7 +219,7 @@ function Home() {
               messages[err.code] ?? 'Your location is unavailable.',
             )
           },
-          { enableHighAccuracy: false, maximumAge: 60_000, timeout: 15_000 },
+          { enableHighAccuracy: true, maximumAge: 0, timeout: 15_000 },
         )
       }
       setMapReady(true)
@@ -153,6 +248,74 @@ function Home() {
         >
           Use my location
         </button>
+        {target && (
+          <div className="map-upload">
+            {nearby.length > 1 ? (
+              <label>
+                Nearby marker
+                <select
+                  value={target.id}
+                  disabled={uploading}
+                  onChange={(event) =>
+                    setSelectedLocationId(Number(event.target.value))
+                  }
+                >
+                  {nearby.map((location) => (
+                    <option key={location.id} value={location.id}>
+                      {location.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <p>
+                <strong>{target.name}</strong>
+              </p>
+            )}
+            <p>You’re within 100 feet. Submit a photo of this location.</p>
+            {session ? (
+              <>
+                <button
+                  type="button"
+                  className="auth-button"
+                  disabled={uploading}
+                  onClick={() => photoInput.current?.click()}
+                >
+                  {uploading ? 'Uploading photo…' : 'Upload a photo'}
+                </button>
+                <input
+                  ref={photoInput}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  aria-label={`Photo of ${target.name}`}
+                  className="sr-only"
+                  tabIndex={-1}
+                  disabled={uploading}
+                  onChange={(event) => {
+                    const photo = event.target.files?.[0]
+                    event.target.value = ''
+                    if (photo) void upload(photo)
+                  }}
+                />
+                <p className="upload-hint">JPEG, PNG or WebP · up to 10 MB</p>
+              </>
+            ) : (
+              <Link to="/login" className="upload-signin">
+                Sign in to upload a photo
+              </Link>
+            )}
+          </div>
+        )}
+        {uploadError && (
+          <p role="alert" className="auth-error">
+            {uploadError}
+          </p>
+        )}
+        {uploadMessage && (
+          <p role="status">
+            {uploadMessage} <Link to="/account">View submissions</Link>
+          </p>
+        )}
         {locationMessage && (
           <div role="status">
             <p>{locationMessage}</p>

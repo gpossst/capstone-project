@@ -174,3 +174,51 @@ export const locationVisits = sqliteTable(
     check('location_visits_visited_check', sql`${table.visited} IN (0, 1)`),
   ],
 )
+
+export const submissions = sqliteTable(
+  'submissions',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    locationId: integer('location_id')
+      .notNull()
+      .references(() => locations.id, { onDelete: 'cascade' }),
+    status: text('status', { enum: ['pending', 'accepted', 'rejected'] })
+      .notNull()
+      .default('pending'),
+    latitude: real('latitude').notNull(),
+    longitude: real('longitude').notNull(),
+    accuracy: real('accuracy').notNull(),
+    photoKey: text('photo_key').notNull().unique(),
+    photoType: text('photo_type', {
+      enum: ['image/jpeg', 'image/png', 'image/webp'],
+    }).notNull(),
+    reviewNote: text('review_note'),
+    createdAt: timestamp('created_at')
+      .notNull()
+      .$defaultFn(() => new Date()),
+    updatedAt: timestamp('updated_at')
+      .notNull()
+      .$defaultFn(() => new Date())
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    index('submissions_user_created_idx').on(table.userId, table.createdAt),
+    index('submissions_location_id_idx').on(table.locationId),
+    check(
+      'submissions_status_check',
+      sql`${table.status} IN ('pending', 'accepted', 'rejected')`,
+    ),
+    check(
+      'submissions_latitude_check',
+      sql`${table.latitude} BETWEEN -90 AND 90`,
+    ),
+    check(
+      'submissions_longitude_check',
+      sql`${table.longitude} BETWEEN -180 AND 180`,
+    ),
+    check('submissions_accuracy_check', sql`${table.accuracy} >= 0`),
+  ],
+)

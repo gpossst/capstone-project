@@ -15,6 +15,13 @@
       "when": 1791399042151,
       "tag": "0001_right_overlord",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1792020251338,
+      "tag": "0002_mixed_triton",
+      "breakpoints": true
     }
   ]
 }

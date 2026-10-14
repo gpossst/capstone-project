@@ -16,14 +16,9 @@ Admins create locations and give each a release date in the admin app. Once a lo
 - [ ] Submission review: list submissions by location or status, view the upload, accept or reject with a note.
 - [ ] Users: list, search, change role, ban/delete.
 
-### Submissions (users upload from a location)
+### Submissions
 
-- [ ] Decide what a submission contains (photo, text, or both). Photos need storage: add an R2 bucket binding and store the object key on the submission.
-- [ ] `submissions` table: `location_id` (FK to `locations`, cascade delete), submitter user ID, content/upload key, submitted latitude/longitude and accuracy, status (`pending` / `accepted` / `rejected`), reviewer ID, review note, reviewed-at, created/updated timestamps. Generate and apply the migration.
-- [ ] Submit server function: `requireSession()`, reject unreleased locations, and compute the distance from the submitted coordinates to the location on the server. Reject anything outside the radius. Browser geolocation can be spoofed, so treat this as a deterrent and rely on admin review as the real check.
-- [ ] Decide whether a user can submit to the same location more than once (unique index on user + location if not), and rate limit uploads.
-- [ ] Map: "Submit from here" action in a released location's popup, enabled only when the user's current position is within the radius. Show the distance otherwise.
-- [ ] Let users see their own submissions and statuses on `/account`.
+Implemented: authenticated photo uploads within 100 feet (30.48 meters) of a released marker, private R2 storage, and submission photos/statuses on `/account`. Admin review remains part of the admin-app TODO above.
 
 ### Visits
 
@@ -105,3 +100,38 @@ npm run test:auth
 The auth integration test targets localhost only. It covers anonymous access, protected-page redirects, password validation, sign-up, D1-backed sessions, invalid credentials, sign-in, CSRF rejection, and session revocation. Each run leaves a uniquely named test account in the configured D1 database, including remote D1 when `remote: true`.
 
 References: [Better Auth TanStack integration](https://better-auth.com/docs/integrations/tanstack), [Drizzle D1](https://orm.drizzle.team/docs/connect-cloudflare-d1), [Cloudflare TanStack Start](https://developers.cloudflare.com/workers/framework-guides/web-apps/tanstack-start/).
+
+## Location photo submissions
+
+The map's **Use my location** control starts a high-accuracy location watcher. Within 100 feet of a released marker, the user sees **Upload a photo** (or a sign-in link). If multiple markers qualify, the user chooses the marker. Uploading requests a fresh GPS fix and the server checks the distance again. JPEG, PNG, and WebP photos up to 10 MiB are accepted. Users may submit more than once; each upload starts as `pending`. The account page shows the owner's photos, marker names, dates, statuses (`pending`, `accepted`, `rejected`), and any review note.
+
+The `submissions` table references the authenticated user and the marker (`locations`). It records the private object key, photo type, submitted coordinates/accuracy, status, review note, and timestamps. Photo requests require an active session and ownership; the bucket should remain private. Browser coordinates can be spoofed: proximity is a deterrent, and admin review is still the evidence check. Status review tooling is not included in this feature.
+
+Before running against the configured remote database or deploying:
+
+```sh
+# Create once in the same Cloudflare account as the Worker:
+npx wrangler r2 bucket create capstone-submissions
+npm run db:migrate:remote
+npm run deploy
+```
+
+`SUBMISSIONS_BUCKET` in `wrangler.jsonc` uses the `capstone-submissions` R2 bucket. Wrangler emulates R2 locally during development. D1 still uses the configured remote binding by default; for isolated development, set that binding's `remote` to `false`, then run `npm run db:migrate` and `npm run db:seed`. Production R2 provisioning and remote migration are separate from building this branch.
+
+```sh
+npm run test:submissions
+```
+
+### Isolated integration checks
+
+These commands use `tests/wrangler.jsonc` and isolated local D1/R2 storage, with a public test-only auth secret and port 3001. They do not use the remote D1 binding or production R2 bucket. Never deploy this test configuration.
+
+```sh
+npm run db:setup:test
+npm run dev:test
+# In another terminal:
+npm run test:submissions:integration
+AUTH_TEST_ORIGIN=http://localhost:3001 npm run test:auth
+```
+
+Integration checks exercise authentication, invalid/out-of-range uploads, unreleased markers, real local R2 retrieval, owner-only photo access, account history, and cross-user isolation. Test accounts and photos remain in `.wrangler/submissions-test`. Unit tests run without a dev server.

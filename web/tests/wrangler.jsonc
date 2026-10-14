@@ -1,0 +1,28 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "capstone-submissions-test",
+  "main": "@tanstack/react-start/server-entry",
+  "compatibility_date": "2026-10-07",
+  "compatibility_flags": ["nodejs_compat"],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "submissions-test",
+      "database_id": "00000000-0000-0000-0000-000000000001",
+      "migrations_dir": "../drizzle",
+      "remote": false,
+    },
+  ],
+  "r2_buckets": [
+    {
+      "binding": "SUBMISSIONS_BUCKET",
+      "bucket_name": "submissions-test",
+      "remote": false,
+    },
+  ],
+  "vars": {
+    "BETTER_AUTH_URL": "http://localhost:3001",
+    // Public test-only secret; this configuration is never deployed.
+    "BETTER_AUTH_SECRET": "isolated-local-submissions-test-secret-not-for-production",
+  },
+}

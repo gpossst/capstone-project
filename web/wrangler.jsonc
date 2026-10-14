@@ -13,4 +13,11 @@
       "remote": true,
     },
   ],
+  "r2_buckets": [
+    {
+      "binding": "SUBMISSIONS_BUCKET",
+      "bucket_name": "capstone-submissions",
+      "remote": false,
+    },
+  ],
 }

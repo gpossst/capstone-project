@@ -1,5 +1,8 @@
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
-import { getRequestHeaders } from '@tanstack/react-start/server'
+import {
+  getRequestHeaders,
+  setResponseStatus,
+} from '@tanstack/react-start/server'
 import { getAuth } from './auth'
 
 export const getSession = createServerFn({ method: 'GET' }).handler(
@@ -13,6 +16,9 @@ export const requireSession = createServerOnlyFn(async () => {
   const session = await getAuth().api.getSession({
     headers: getRequestHeaders(),
   })
-  if (!session) throw new Response('Unauthorized', { status: 401 })
+  if (!session) {
+    setResponseStatus(401)
+    throw new Error('Sign in to continue.')
+  }
   return session
 })

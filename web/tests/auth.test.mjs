@@ -3,7 +3,8 @@ import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
 
 // Run against `npm run dev` with migrated local D1. Never target production.
-const origin = 'http://localhost:3000'
+const origin = process.env.AUTH_TEST_ORIGIN ?? 'http://localhost:3000'
+assert.ok(['localhost', '127.0.0.1'].includes(new URL(origin).hostname))
 const email = `auth-test-${randomUUID()}@example.com`
 const password = 'Test-only-passphrase-123!'
 

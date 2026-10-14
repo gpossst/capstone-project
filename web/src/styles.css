@@ -519,3 +519,107 @@ button:disabled {
   margin-top: 0.375rem;
   color: var(--sea-ink-soft);
 }
+
+.map-upload {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+.map-upload label {
+  display: grid;
+  gap: 0.375rem;
+  font-weight: 600;
+}
+.map-upload select {
+  width: 100%;
+  padding: 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--foam);
+  color: var(--sea-ink);
+  font-size: 1rem;
+}
+.map-upload select:focus-visible {
+  outline: 3px solid var(--lagoon-deep);
+  outline-offset: 3px;
+}
+.map-upload .upload-hint {
+  margin-top: 0;
+  font-size: 0.75rem;
+}
+.upload-signin {
+  padding-block: 0.5rem;
+  font-weight: 700;
+  text-decoration: underline;
+}
+.map-location-status {
+  bottom: max(2rem, env(safe-area-inset-bottom));
+  max-height: calc(100dvh - 7rem);
+  overflow-y: auto;
+}
+.map-location-button {
+  min-height: 44px;
+}
+.map-location-status > [role='alert'],
+.map-location-status > [role='status'] {
+  margin-top: 0.75rem;
+}
+.account-page .auth-panel {
+  margin-block: 2rem;
+}
+.account-submissions {
+  width: min(100%, 720px);
+  margin: 3rem auto;
+}
+.account-submissions h2 {
+  font-size: 1.75rem;
+  margin-bottom: 1rem;
+}
+.submission-list {
+  list-style: none;
+  padding: 0;
+}
+.submission-list li {
+  display: flex;
+  gap: 1rem;
+  padding-block: 1.25rem;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.submission-list li > div {
+  min-width: 0;
+}
+.submission-list img {
+  width: 112px;
+  height: 112px;
+  object-fit: cover;
+  border-radius: 0.5rem;
+}
+.submission-list a {
+  flex-shrink: 0;
+}
+.submission-list h3 {
+  font-size: 1rem;
+  font-weight: 700;
+  margin-bottom: 0.5rem;
+}
+.submission-list p {
+  margin-top: 0.5rem;
+  font-size: 0.875rem;
+  color: var(--sea-ink-soft);
+}
+.submission-status {
+  display: inline-block;
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-transform: capitalize;
+  color: var(--sea-ink);
+}
+.submission-status-accepted {
+  color: var(--palm);
+}
+.submission-status-rejected {
+  color: #a32121;
+}
