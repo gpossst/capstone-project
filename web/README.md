@@ -6,7 +6,14 @@ TanStack Start + React, Better Auth email/password authentication, and Drizzle o
 
 Admins create locations and give each a release date in the admin app. Once a location is released, users must be physically at it to upload a submission, and each submission belongs to that location. Admins review the submissions.
 
-### Admin app
+### Product and launch
+
+- [ ] Redesign the app.
+- [ ] Add a points system.
+- [ ] Add a leaderboard.
+- [ ] Populate locations and their release dates, and test the release schedule.
+
+### Admin functionality
 
 - [ ] Admin role: Better Auth `admin` plugin (adds `role`, banning, impersonation) or a plain `role` column on `user`. Add a `requireAdmin()` helper next to `requireSession()` and call it in every admin server function.
 - [ ] Decide on shape: `/admin/*` routes in this app (simplest, shares auth and D1) or a separate Worker bound to the same D1 database.
@@ -16,22 +23,32 @@ Admins create locations and give each a release date in the admin app. Once a lo
 - [ ] Submission review: list submissions by location or status, view the upload, accept or reject with a note.
 - [ ] Users: list, search, change role, ban/delete.
 
-### Submissions
+### Submissions (completed)
 
-Implemented: authenticated photo uploads within 100 feet (30.48 meters) of a released marker, private R2 storage, and submission photos/statuses on `/account`. Admin review remains part of the admin-app TODO above.
+- [x] Require users to be logged in before uploading.
+- [x] Create a `submissions` table linking each photo submission to its user and location marker.
+- [x] Show an upload button within 100 feet (30.48 meters) of a released marker and verify proximity on the server.
+- [x] Validate photo types and sizes and store uploads privately in R2.
+- [x] Resize and compress photos before upload, preferring WebP with a JPEG fallback.
+- [x] Rate-limit each user to five upload attempts per ten minutes, including failed attempts.
+- [x] Show users their own photos, submission statuses, and review notes on `/account`.
+- [x] Test authentication, proximity, unreleased markers, private photo access, image optimization, and rate limiting.
 
-### Visits
+All user submission tasks are complete. Admin review remains part of the admin functionality TODO above.
 
-- [ ] Decide what `location_visits` means now: probably set it when a submission is accepted (do both writes in one `db.batch()`, since D1 has no interactive transactions), or drop the table and derive visits from accepted submissions.
-- [ ] Show visited/unvisited state on map markers and progress on `/account`.
-- [ ] Show `address` and `type` in popups; `getLocations` currently selects only name, description, and coordinates.
+### Location visits (cleaned up)
+
+- [x] Use submission statuses to determine which locations remain on each user's map: pending or accepted submissions hide the marker; rejected submissions allow it to return when no pending or accepted submission remains.
+- [x] Keep submission history and allow multiple rejected submissions for the same location.
+- [x] Show submission statuses and review notes on `/account`.
 
 ### Cleanup and quality
 
+- [ ] Show `address` and `type` in popups; `getLocations` currently selects only name, description, and coordinates.
 - [ ] Drop the starter `todos` table.
 - [ ] Render TanStack devtools only in development (`__root.tsx` renders them unconditionally).
 - [ ] Email verification and password reset (needs an email provider).
-- [ ] Tests: admin authorization (non-admins get 401/403 from every admin server function), submissions rejected for unreleased locations or from outside the radius.
+- [ ] Tests: admin authorization (non-admins get 401/403 from every admin server function).
 
 ## Local setup
 
@@ -103,7 +120,7 @@ References: [Better Auth TanStack integration](https://better-auth.com/docs/inte
 
 ## Location photo submissions
 
-The map's **Use my location** control starts a high-accuracy location watcher. Within 100 feet of a released marker, the user sees **Upload a photo** (or a sign-in link). If multiple markers qualify, the user chooses the marker. Uploading requests a fresh GPS fix and the server checks the distance again. The browser accepts JPEG, PNG, and WebP photos up to 20 MiB, resizes the longest side to at most 2,048 pixels without upscaling, and compresses at quality 0.82 to WebP (JPEG fallback when WebP encoding is unavailable). Already-small originals are kept when re-encoding would increase their size. The server still validates photo signatures and enforces a 10 MiB upload limit. Optimization runs before requesting the fresh GPS fix. Direct API uploads retain the existing JPEG/PNG/WebP support; browser optimization is not a server-side enforcement rule. Users may submit more than once; each upload starts as `pending`. The account page shows the owner's photos, marker names, dates, statuses (`pending`, `accepted`, `rejected`), and any review note.
+The map's **Use my location** control starts a high-accuracy location watcher. Within 100 feet of a released marker, the user sees **Upload a photo** (or a sign-in link). If multiple markers qualify, the user chooses the marker. Uploading requests a fresh GPS fix and the server checks the distance again. The browser accepts JPEG, PNG, and WebP photos up to 20 MiB, resizes the longest side to at most 2,048 pixels without upscaling, and compresses at quality 0.82 to WebP (JPEG fallback when WebP encoding is unavailable). Already-small originals are kept when re-encoding would increase their size. The server still validates photo signatures and enforces a 10 MiB upload limit. Optimization runs before requesting the fresh GPS fix. Direct API uploads retain the existing JPEG/PNG/WebP support; browser optimization is not a server-side enforcement rule. Each upload starts as `pending`. Locations with any pending or accepted submission by the current user are hidden from their map. Rejected submissions remain in history and allow the marker to return, provided no pending or accepted submission remains. Multiple rejected submissions for the same user and location are allowed. The account page shows the owner's photos, marker names, dates, statuses (`pending`, `accepted`, `rejected`), and any review note.
 
 The `submissions` table references the authenticated user and the marker (`locations`). It records the private object key, photo type, submitted coordinates/accuracy, status, review note, and timestamps. Photo requests require an active session and ownership; the bucket should remain private. Browser coordinates can be spoofed: proximity is a deterrent, and admin review is still the evidence check. Status review tooling is not included in this feature.
 

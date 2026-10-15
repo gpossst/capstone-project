@@ -110,3 +110,49 @@ test('distance handles the radius boundary and antimeridian', () => {
     distanceMeters(0, 179.9999, 0, -179.9999) < SUBMISSION_RADIUS_METERS,
   )
 })
+
+test('existing schema permits multiple rejected submissions per location', async () => {
+  const { DatabaseSync } = await import('node:sqlite')
+  const { readFileSync, readdirSync } = await import('node:fs')
+  const db = new DatabaseSync(':memory:')
+  try {
+    const migrations = new URL('../drizzle/', import.meta.url)
+    const files = readdirSync(migrations)
+      .filter((name) => name.endsWith('.sql'))
+      .sort()
+    for (const file of files) {
+      db.exec(readFileSync(new URL(file, migrations), 'utf8'))
+    }
+    db.exec(`
+      INSERT INTO user (id, name, email, created_at, updated_at)
+      VALUES ('owner', 'Owner', 'owner@example.com', 0, 0);
+      INSERT INTO locations (id, name, latitude, longitude, release_date, created_at, updated_at)
+      VALUES (1, 'Location', 0, 0, 0, 0, 0);
+    `)
+    const insert = db.prepare(`
+      INSERT INTO submissions (id, user_id, location_id, status, latitude, longitude,
+        accuracy, photo_key, photo_type, review_note, created_at, updated_at)
+      VALUES (?, 'owner', 1, ?, 0, 0, 5, ?, 'image/png', 'Review note', 123, 456)
+    `)
+    for (const status of ['pending', 'accepted', 'rejected']) {
+      insert.run(status, status, status)
+    }
+    insert.run('retry-1', 'rejected', 'retry-1')
+    insert.run('retry-2', 'rejected', 'retry-2')
+    assert.equal(
+      db
+        .prepare(
+          "SELECT COUNT(*) AS count FROM submissions WHERE status = 'rejected'",
+        )
+        .get().count,
+      3,
+    )
+    assert.throws(
+      () => insert.run('invalid', 'unknown', 'invalid'),
+      /CHECK constraint failed/,
+    )
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), [])
+  } finally {
+    db.close()
+  }
+})

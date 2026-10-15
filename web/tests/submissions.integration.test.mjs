@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { randomInt, randomUUID } from 'node:crypto'
+import { execFileSync } from 'node:child_process'
 import { test } from 'node:test'
 import { fromCrossJSON } from 'seroval'
 import { createDefaultSerovalPlugins } from '@tanstack/router-core/ssr/client'
@@ -73,7 +74,7 @@ function uploadForm(location, fields = {}, bytes = photoBytes) {
   return form
 }
 
-async function releasedLocation() {
+async function mapLocations(cookie) {
   // Read released markers using the existing map endpoint.
   const module = await (
     await fetch(`${origin}/src/lib/locations.functions.ts`)
@@ -84,11 +85,17 @@ async function releasedLocation() {
       Origin: origin,
       'x-tsr-serverFn': 'true',
       Accept: 'application/json',
+      ...(cookie ? { Cookie: cookie } : {}),
     },
   })
   const { result: locations } = fromCrossJSON(await locationsResponse.json(), {
     plugins: createDefaultSerovalPlugins(),
   })
+  return locations
+}
+
+async function releasedLocation() {
+  const locations = await mapLocations()
   assert.ok(locations.length, 'Seed a released location first')
   return locations[0]
 }
@@ -254,4 +261,73 @@ test('failed upload attempts also exhaust the limit', async () => {
     (await serverFunction('getMySubmissions', cookie)).result,
     [],
   )
+})
+
+// Review tooling is separate; update only the isolated local test database.
+function reviewSubmission(id, status) {
+  assert.match(id, /^[a-f0-9-]{36}$/)
+  assert.ok(['accepted', 'rejected'].includes(status))
+  execFileSync(
+    'npx',
+    [
+      'wrangler',
+      'd1',
+      'execute',
+      'DB',
+      '--local',
+      '--config',
+      'tests/wrangler.jsonc',
+      '--persist-to',
+      '.wrangler/submissions-test',
+      '--command',
+      `UPDATE submissions SET status = '${status}' WHERE id = '${id}'`,
+    ],
+    { cwd: new URL('..', import.meta.url), stdio: 'pipe' },
+  )
+}
+
+test('markers follow the current user’s statuses and allow repeated rejected submissions', async () => {
+  const location = await releasedLocation()
+  const cookie = await signup()
+  const otherCookie = await signup()
+  const visible = async (owner) =>
+    (await mapLocations(owner)).some((row) => row.id === location.id)
+  assert.equal(await visible(cookie), true)
+
+  for (let i = 0; i < 2; i++) {
+    const upload = await serverFunction(
+      'submitPhoto',
+      cookie,
+      uploadForm(location),
+    )
+    assert.equal(upload.result.status, 'pending')
+    assert.equal(await visible(cookie), false)
+    assert.equal(await visible(otherCookie), true)
+    assert.equal(await visible(), true)
+    reviewSubmission(upload.result.id, 'rejected')
+    assert.equal(await visible(cookie), true)
+  }
+  let history = (await serverFunction('getMySubmissions', cookie)).result
+  assert.equal(history.length, 2)
+  assert.ok(history.every((row) => row.status === 'rejected'))
+
+  const upload = await serverFunction(
+    'submitPhoto',
+    cookie,
+    uploadForm(location),
+  )
+  assert.equal(await visible(cookie), false)
+  reviewSubmission(upload.result.id, 'accepted')
+  assert.equal(await visible(cookie), false)
+  // An additional decline must not override an accepted submission.
+  const retry = await serverFunction(
+    'submitPhoto',
+    cookie,
+    uploadForm(location),
+  )
+  reviewSubmission(retry.result.id, 'rejected')
+  assert.equal(await visible(cookie), false)
+  history = (await serverFunction('getMySubmissions', cookie)).result
+  assert.equal(history.filter((row) => row.status === 'rejected').length, 3)
+  assert.equal(history.filter((row) => row.status === 'accepted').length, 1)
 })

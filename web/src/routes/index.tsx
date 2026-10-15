@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, createFileRoute } from '@tanstack/react-router'
+import { Link, createFileRoute, useRouter } from '@tanstack/react-router'
 import type { Map as LeafletMap } from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import markerIcon from 'leaflet/dist/images/marker-icon.png'
@@ -22,6 +22,7 @@ export const Route = createFileRoute('/')({
 
 function Home() {
   const locations = Route.useLoaderData()
+  const router = useRouter()
   const { data: session } = authClient.useSession()
   const photoInput = useRef<HTMLInputElement>(null)
   const [position, setPosition] = useState<GeolocationPosition | null>(null)
@@ -93,6 +94,7 @@ function Home() {
       data.set('photo', optimized)
       setUploadState('uploading')
       await submitPhoto({ data })
+      await router.invalidate()
       setUploadMessage(
         `Photo submitted for ${location.name}. It is pending review.`,
       )
