@@ -15,9 +15,9 @@ Admins create locations and give each a release date in the admin app. Once a lo
 
 ### Admin functionality
 
-- [ ] Admin role: Better Auth `admin` plugin (adds `role`, banning, impersonation) or a plain `role` column on `user`. Add a `requireAdmin()` helper next to `requireSession()` and call it in every admin server function.
-- [ ] Decide on shape: `/admin/*` routes in this app (simplest, shares auth and D1) or a separate Worker bound to the same D1 database.
-- [ ] Bootstrap the first admin (one-off SQL or script), since nobody can grant the role through the UI initially.
+- [x ] Admin role: Better Auth `admin` plugin (adds `role`, banning, impersonation) or a plain `role` column on `user`. Add a `requireAdmin()` helper next to `requireSession()` and call it in every admin server function.
+- [x ] Decide on shape: `/admin/*` routes in this app (simplest, shares auth and D1) or a separate Worker bound to the same D1 database.
+- [x ] Bootstrap the first admin (one-off SQL or script), since nobody can grant the role through the UI initially.
 - [ ] Locations CRUD: create (pick the point on a map), edit, delete, set name/description/address/type and release date. List unreleased locations too. This replaces seeding with `seeds/blacksburg.sql`.
 - [ ] Decide each location's submission radius (one global value, or a `radius_meters` column per location).
 - [ ] Submission review: list submissions by location or status, view the upload, accept or reject with a note.
