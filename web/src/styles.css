@@ -478,6 +478,50 @@ button:disabled {
   text-decoration: underline;
   cursor: pointer;
 }
+
+.leaderboard-panel {
+  width: min(100%, 640px);
+}
+.leaderboard-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-variant-numeric: tabular-nums;
+}
+.leaderboard-list li + li {
+  border-top: 1px solid var(--line);
+}
+.leaderboard-list a {
+  display: grid;
+  grid-template-columns: 2ch minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1rem;
+  min-height: 56px;
+  padding: 0.75rem 0;
+  color: var(--sea-ink);
+}
+.leaderboard-list a:hover {
+  background: var(--foam);
+}
+.leaderboard-rank {
+  color: var(--sea-ink-soft);
+}
+.leaderboard-name,
+.profile-name {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 480px) {
+  .leaderboard-panel {
+    padding: 1.25rem;
+  }
+  .leaderboard-list a {
+    column-gap: 0.75rem;
+    grid-template-columns: 2ch minmax(0, 1fr);
+  }
+  .leaderboard-list strong {
+    grid-column: 2;
+  }
+}
 .map-account {
   position: fixed;
   top: 1rem;

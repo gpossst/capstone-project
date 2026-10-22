@@ -44,6 +44,14 @@ export const POINTS_TOTAL_SQL = `
       AND s.status = 'accepted'
   )`
 
+// Correlate the account's points query with each public user so totals stay identical.
+export const PUBLIC_USERS_SQL = `
+  SELECT u.id, u.name, (${POINTS_TOTAL_SQL.replace('?1', 'u.id')}) AS points
+  FROM user u`
+
+export const LEADERBOARD_SQL = `${PUBLIC_USERS_SQL}
+  ORDER BY points DESC, u.name COLLATE NOCASE ASC, u.id ASC LIMIT 10`
+
 export const SNAPSHOT_TRIP_LOCATION_SQL = `
   INSERT INTO trip_locations (trip_id, location_id, distance_meters, cumulative_meters, points)
   SELECT id, ?2,

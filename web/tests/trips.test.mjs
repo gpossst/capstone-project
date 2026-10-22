@@ -7,6 +7,8 @@ import {
   getTripReward,
   summarizeVisitedLocations,
   POINTS_TOTAL_SQL,
+  PUBLIC_USERS_SQL,
+  LEADERBOARD_SQL,
   SNAPSHOT_TRIP_LOCATION_SQL,
   recordPosition,
   validateTripPosition,
@@ -249,4 +251,77 @@ test('profile lists all accepted places and sums distinct trip awards per place'
     ],
   )
   assert.deepEqual(summarizeVisitedLocations([]), [])
+})
+
+test('leaderboard ranks only earned points, limits to ten, and resolves ties consistently', () => {
+  const db = database()
+  try {
+    assert.equal(db.prepare(LEADERBOARD_SQL).all().length, 2)
+    for (let i = 0; i < 12; i++) {
+      const id = `ranked-${String(i).padStart(2, '0')}`
+      db.prepare(
+        `INSERT INTO user (id, name, email, created_at, updated_at)
+        VALUES (?, 'Explorer', ?, 0, 0)`,
+      ).run(id, `${id}@example.com`)
+      db.prepare(
+        `INSERT INTO trips (id, user_id, latitude, longitude, created_at)
+        VALUES (?, ?, 0, 0, 0)`,
+      ).run(id, id)
+      db.prepare(
+        `INSERT INTO trip_locations
+        (trip_id, location_id, distance_meters, cumulative_meters, points)
+        VALUES (?, 1, 0, 0, ?)`,
+      ).run(id, Math.floor(i / 2) * 100)
+      submission(db, `${id}-accepted`, id, 1, 'accepted', id)
+      submission(db, `${id}-duplicate`, id, 1, 'accepted', id)
+    }
+    // A larger award awaiting review must not beat accepted awards.
+    db.exec(`INSERT INTO trip_locations
+      (trip_id, location_id, distance_meters, cumulative_meters, points)
+      VALUES ('trip', 1, 0, 0, 10000)`)
+    submission(db, 'pending', 'trip')
+    submission(db, 'rejected', 'trip', 1, 'rejected')
+    submission(db, 'wrong-owner', 'trip', 1, 'accepted', 'other')
+    const rows = db.prepare(LEADERBOARD_SQL).all()
+    assert.equal(rows.length, 10)
+    assert.deepEqual(
+      rows.map((row) => row.id),
+      [
+        'ranked-10',
+        'ranked-11',
+        'ranked-08',
+        'ranked-09',
+        'ranked-06',
+        'ranked-07',
+        'ranked-04',
+        'ranked-05',
+        'ranked-02',
+        'ranked-03',
+      ],
+    )
+    for (const row of rows) {
+      assert.deepEqual(Object.keys(row).sort(), ['id', 'name', 'points'])
+      assert.equal(row.points, db.prepare(POINTS_TOTAL_SQL).get(row.id).points)
+      assert.deepEqual(
+        db.prepare(`${PUBLIC_USERS_SQL} WHERE u.id = ?1`).get(row.id),
+        row,
+      )
+    }
+    db.exec(
+      "UPDATE submissions SET status = 'rejected' WHERE user_id = 'ranked-10'",
+    )
+    assert.equal(db.prepare(LEADERBOARD_SQL).all()[0].id, 'ranked-11')
+    assert.equal(
+      db.prepare(`${PUBLIC_USERS_SQL} WHERE u.id = ?1`).get('missing'),
+      undefined,
+    )
+    assert.equal(
+      db.prepare(`${PUBLIC_USERS_SQL} WHERE u.id = ?1`).get('owner').points,
+      0,
+    )
+    db.exec('DELETE FROM user')
+    assert.deepEqual(db.prepare(LEADERBOARD_SQL).all(), [])
+  } finally {
+    db.close()
+  }
 })
