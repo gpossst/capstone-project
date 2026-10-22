@@ -520,6 +520,26 @@ button:disabled {
   color: var(--sea-ink-soft);
 }
 
+.map-directions-button {
+  margin-top: 0.5rem;
+  min-height: 44px;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.map-route {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.map-route button {
+  min-height: 44px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .map-upload {
   display: grid;
   gap: 0.75rem;
