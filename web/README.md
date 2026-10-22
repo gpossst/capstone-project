@@ -10,7 +10,7 @@ Admins create locations and give each a release date in the admin app. Once a lo
 
 - [ ] Redesign the app.
 - [x] Add trip mileage points, gated on accepted location submissions.
-- [ ] Add a leaderboard.
+- [x] Add a top-10 points leaderboard with public profile links.
 - [ ] Populate locations and their release dates, and test the release schedule.
 
 ### Admin functionality
@@ -184,3 +184,12 @@ by the tests below.
 ```sh
 npm run test:trips
 ```
+
+## Leaderboard and public profiles
+
+`/leaderboard` shows up to ten users ordered by earned points, highest first.
+Ties sort by name (case insensitive), then user ID. Users without earned points
+have a zero total. Each row opens `/users/$userId`, a public profile containing
+only the user's name and current points. Emails, photos, submission history,
+and review notes remain on the private `/account` page. Both public views use
+the same accepted-trip points calculation as the account page.

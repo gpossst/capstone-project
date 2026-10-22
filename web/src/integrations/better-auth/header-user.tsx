@@ -26,15 +26,21 @@ export default function BetterAuthHeader() {
     }
   }
 
-  if (isPending) return <span role="status">Loading account…</span>
-  if (!session) return <Link to="/login">Sign in</Link>
-
   return (
     <div className="account-menu">
-      <Link to="/account">{session.user.name}</Link>
-      <button type="button" onClick={signOut} disabled={pending}>
-        {pending ? 'Signing out…' : 'Sign out'}
-      </button>
+      <Link to="/leaderboard">Leaderboard</Link>
+      {isPending ? (
+        <span role="status">Loading account…</span>
+      ) : !session ? (
+        <Link to="/login">Sign in</Link>
+      ) : (
+        <>
+          <Link to="/account">{session.user.name}</Link>
+          <button type="button" onClick={signOut} disabled={pending}>
+            {pending ? 'Signing out…' : 'Sign out'}
+          </button>
+        </>
+      )}
       {error && (
         <p role="alert" className="auth-error">
           {error}

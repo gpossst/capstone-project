@@ -453,4 +453,43 @@ test('trip mileage is linked to the upload and awarded only after acceptance', a
     'Repeated accepted photos list the place once',
   )
   assert.ok(visited.replace(/<!--.*?-->/gs, '').includes('69 points earned'))
+  const leaderboard = await serverFunction(
+    'getLeaderboard',
+    '',
+    undefined,
+    'users',
+  )
+  assert.equal(leaderboard.status, 200)
+  assert.ok(leaderboard.result.length <= 10)
+  for (const row of leaderboard.result) {
+    assert.deepEqual(Object.keys(row).sort(), ['id', 'name', 'points'])
+  }
+  const session = await (
+    await fetch(`${origin}/api/auth/get-session`, {
+      headers: { Cookie: cookie },
+    })
+  ).json()
+  const userId = session.user.id
+  const profile = await serverFunction(
+    'getPublicProfile',
+    '',
+    userId,
+    'users',
+    'GET',
+  )
+  assert.equal(profile.status, 200)
+  assert.deepEqual(Object.keys(profile.result).sort(), ['id', 'name', 'points'])
+  assert.equal(profile.result.points, 69)
+  const publicPage = await fetch(`${origin}/users/${userId}`)
+  assert.equal(publicPage.status, 200)
+  assert.ok(
+    (await publicPage.text())
+      .replace(/<!--.*?-->/gs, '')
+      .includes('69 points earned'),
+  )
+  const leaderboardPage = await (await fetch(`${origin}/leaderboard`)).text()
+  for (const row of leaderboard.result) {
+    assert.ok(leaderboardPage.includes(`/users/${row.id}`))
+  }
+  assert.equal((await fetch(`${origin}/users/missing-user`)).status, 404)
 })
