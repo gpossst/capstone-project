@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, createFileRoute, useRouter } from '@tanstack/react-router'
-import type { Map as LeafletMap } from 'leaflet'
+import type * as Leaflet from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import markerIcon from 'leaflet/dist/images/marker-icon.png'
 import markerIconRetina from 'leaflet/dist/images/marker-icon-2x.png'
@@ -19,8 +19,37 @@ import {
 } from '#/lib/trips.functions'
 import { submitPhoto } from '#/lib/submissions.functions'
 import { distanceMeters, SUBMISSION_RADIUS_METERS } from '#/lib/submissions'
+import { followRoute } from '#/lib/route'
+import type { LatLng } from '#/lib/route'
 
 const BLACKSBURG: [number, number] = [37.2296, -80.4139]
+// Public OSRM foot-routing server run by FOSSGIS (fair-use, no key).
+const ROUTER = 'https://routing.openstreetmap.de/routed-foot/route/v1/foot'
+
+let leaflet: Promise<typeof Leaflet> | undefined
+function loadLeaflet() {
+  return (leaflet ??= import('leaflet').then(async (L) => {
+    // leaflet-rotate patches the global L, so expose it before loading.
+    Object.assign(window, { L: L.default })
+    await import('leaflet-rotate')
+    // leaflet-rotate's popup autopan (from Leaflet 1.9.3) gives up while the
+    // map is panning, e.g. from a marker's focus pan. Leaflet 1.9.4 stops that
+    // pan first so the popup still moves into view; restore that behavior.
+    const popup = L.Popup.prototype as unknown as {
+      _adjustPan: (this: PrivatePopup) => void
+    }
+    const adjustPan = popup._adjustPan
+    popup._adjustPan = function () {
+      this._map?._panAnim?.stop()
+      adjustPan.call(this)
+    }
+    return L
+  }))
+}
+type PrivatePopup = { _map?: { _panAnim?: { stop: () => void } } }
+
+type Location = ReturnType<typeof Route.useLoaderData>[number]
+type RouteInfo = { name: string; meters: number; seconds: number }
 
 export const Route = createFileRoute('/')({
   loader: () => getLocations(),
@@ -244,23 +273,116 @@ function Home() {
 
   const container = useRef<HTMLDivElement>(null)
   const requestLocation = useRef<(() => void) | null>(null)
+  const clearRoute = useRef<(() => void) | null>(null)
   const [mapReady, setMapReady] = useState(false)
   const [locationMessage, setLocationMessage] = useState<string | null>(null)
+  const [routeInfo, setRouteInfo] = useState<RouteInfo | null>(null)
+  const [routeMessage, setRouteMessage] = useState('')
 
   useEffect(() => {
     const el = container.current
     if (!el) return
-    let map: LeafletMap | undefined
+    let map: Leaflet.Map | undefined
     let watch: number | undefined
     let disposed = false
+    let here: [number, number] | undefined
+    let pendingRoute: Location | undefined
+    let routeRequest = 0
 
-    import('leaflet').then((L) => {
+    loadLeaflet().then((L) => {
       if (disposed) return
-      map = L.map(el).setView(BLACKSBURG, 13)
+      map = L.map(el, {
+        rotate: true,
+        rotateControl: false,
+        touchRotate: false,
+        shiftKeyRotate: false,
+      }).setView(BLACKSBURG, 13)
       L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '&copy; OpenStreetMap contributors',
         maxZoom: 19,
       }).addTo(map)
+
+      let routeLine: ReturnType<typeof L.polyline> | undefined
+      let active:
+        { name: string; path: LatLng[]; secondsPerMeter: number } | undefined
+      clearRoute.current = () => {
+        routeRequest++
+        pendingRoute = undefined
+        active = undefined
+        routeLine?.remove()
+        routeLine = undefined
+        map!.setBearing(0)
+        setRouteInfo(null)
+        setRouteMessage('')
+      }
+      // Trim the walked part, center on the user, and turn the route ahead up.
+      function followActiveRoute() {
+        if (!active || !here || !routeLine) return
+        const { remaining, meters, bearing } = followRoute(active.path, here)
+        active.path = remaining
+        routeLine.setLatLngs(remaining)
+        map!.setBearing(-bearing)
+        map!.setView(here, map!.getZoom(), { animate: true })
+        setRouteInfo({
+          name: active.name,
+          meters,
+          seconds: meters * active.secondsPerMeter,
+        })
+      }
+      async function drawRoute(
+        from: [number, number],
+        to: Location,
+      ): Promise<void> {
+        const request = ++routeRequest
+        setRouteInfo(null)
+        setRouteMessage(`Finding a walking route to ${to.name}…`)
+        try {
+          const response = await fetch(
+            `${ROUTER}/${from[1]},${from[0]};${to.longitude},${to.latitude}?overview=full&geometries=geojson`,
+          )
+          const body = response.ok
+            ? await response.json<{
+                routes?: Array<{
+                  geometry: GeoJSON.LineString
+                  distance: number
+                  duration: number
+                }>
+              }>()
+            : undefined
+          const route = body?.routes?.[0]
+          if (!route) throw new Error()
+          if (disposed || request !== routeRequest) return
+          const path = route.geometry.coordinates.map(([lng, lat]): LatLng => [
+            lat,
+            lng,
+          ])
+          active = {
+            name: to.name,
+            path,
+            secondsPerMeter: route.duration / (route.distance || 1),
+          }
+          routeLine?.remove()
+          routeLine = L.polyline(path, {
+            color: '#2563eb',
+            weight: 5,
+            opacity: 0.8,
+          }).addTo(map!)
+          map!.setZoom(Math.max(map!.getZoom(), 17), { animate: false })
+          setRouteMessage('')
+          followActiveRoute()
+        } catch {
+          if (disposed || request !== routeRequest) return
+          setRouteMessage(
+            'Unable to find a route right now. Check your connection and try again.',
+          )
+        }
+      }
+      function routeTo(location: Location) {
+        map!.closePopup()
+        if (here) return void drawRoute(here, location)
+        pendingRoute = location
+        requestLocation.current?.()
+      }
 
       const icon = L.icon({
         iconUrl: markerIcon,
@@ -281,6 +403,12 @@ function Home() {
           description.textContent = location.description
           popup.appendChild(description)
         }
+        const directions = document.createElement('button')
+        directions.type = 'button'
+        directions.className = 'map-directions-button'
+        directions.textContent = 'Directions'
+        directions.addEventListener('click', () => routeTo(location))
+        popup.appendChild(directions)
         L.marker([location.latitude, location.longitude], { icon })
           .addTo(map)
           .bindTooltip(() => {
@@ -321,8 +449,7 @@ function Home() {
             if (disposed) return
             setLocationMessage(null)
             setPosition(fix)
-            trackFix.current(fix)
-            const here: [number, number] = [coords.latitude, coords.longitude]
+            here = [coords.latitude, coords.longitude]
             if (!marker) {
               marker = L.circleMarker(here, {
                 radius: 8,
@@ -336,6 +463,12 @@ function Home() {
             } else {
               marker.setLatLng(here)
             }
+            if (pendingRoute) {
+              void drawRoute(here, pendingRoute)
+              pendingRoute = undefined
+              centered = true
+            }
+            followActiveRoute()
             if (!centered) {
               map!.setView(here, 15)
               centered = true
@@ -362,6 +495,7 @@ function Home() {
     return () => {
       disposed = true
       requestLocation.current = null
+      clearRoute.current = null
       if (watch !== undefined) navigator.geolocation.clearWatch(watch)
       map?.remove()
     }
@@ -476,6 +610,22 @@ function Home() {
                 Sign in to upload a photo
               </Link>
             )}
+          </div>
+        )}
+        {(routeInfo || routeMessage) && (
+          <div className="map-route" role="status">
+            {routeInfo ? (
+              <p>
+                Walking to <strong>{routeInfo.name}</strong> ·{' '}
+                {(routeInfo.meters / 1609.344).toFixed(1)} mi ·{' '}
+                {Math.max(1, Math.round(routeInfo.seconds / 60))} min
+              </p>
+            ) : (
+              <p>{routeMessage}</p>
+            )}
+            <button type="button" onClick={() => clearRoute.current?.()}>
+              Clear route
+            </button>
           </div>
         )}
         {uploadError && (
