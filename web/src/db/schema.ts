@@ -175,6 +175,58 @@ export const locationVisits = sqliteTable(
   ],
 )
 
+export const trips = sqliteTable(
+  'trips',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    latitude: real('latitude').notNull(),
+    longitude: real('longitude').notNull(),
+    distanceMeters: real('distance_meters').notNull().default(0),
+    version: integer('version').notNull().default(0),
+    endedAt: timestamp('ended_at'),
+    createdAt: timestamp('created_at')
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (table) => [
+    uniqueIndex('trips_active_user_idx')
+      .on(table.userId)
+      .where(sql`${table.endedAt} IS NULL`),
+    check('trips_distance_check', sql`${table.distanceMeters} >= 0`),
+    check('trips_latitude_check', sql`${table.latitude} BETWEEN -90 AND 90`),
+    check(
+      'trips_longitude_check',
+      sql`${table.longitude} BETWEEN -180 AND 180`,
+    ),
+  ],
+)
+
+export const tripLocations = sqliteTable(
+  'trip_locations',
+  {
+    tripId: text('trip_id')
+      .notNull()
+      .references(() => trips.id, { onDelete: 'cascade' }),
+    locationId: integer('location_id')
+      .notNull()
+      .references(() => locations.id, { onDelete: 'cascade' }),
+    distanceMeters: real('distance_meters').notNull(),
+    cumulativeMeters: real('cumulative_meters').notNull(),
+    points: integer('points').notNull(),
+  },
+  (table) => [
+    uniqueIndex('trip_locations_trip_location_idx').on(
+      table.tripId,
+      table.locationId,
+    ),
+    check('trip_locations_distance_check', sql`${table.distanceMeters} >= 0`),
+    check('trip_locations_points_check', sql`${table.points} >= 0`),
+  ],
+)
+
 export const submissions = sqliteTable(
   'submissions',
   {
@@ -185,6 +237,7 @@ export const submissions = sqliteTable(
     locationId: integer('location_id')
       .notNull()
       .references(() => locations.id, { onDelete: 'cascade' }),
+    tripId: text('trip_id').references(() => trips.id),
     status: text('status', { enum: ['pending', 'accepted', 'rejected'] })
       .notNull()
       .default('pending'),
@@ -207,6 +260,11 @@ export const submissions = sqliteTable(
   (table) => [
     index('submissions_user_created_idx').on(table.userId, table.createdAt),
     index('submissions_location_id_idx').on(table.locationId),
+    index('submissions_trip_location_status_idx').on(
+      table.tripId,
+      table.locationId,
+      table.status,
+    ),
     check(
       'submissions_status_check',
       sql`${table.status} IN ('pending', 'accepted', 'rejected')`,

@@ -75,6 +75,7 @@ export function validateCoordinates(latitude: unknown, longitude: unknown) {
 
 type UploadInput = {
   locationId: number
+  tripId: string | null
   latitude: number
   longitude: number
   accuracy: number
@@ -88,6 +89,13 @@ export function validateUpload(value: unknown): UploadInput {
     if (typeof field !== 'string' || !field.trim())
       throw new Error(`Missing ${name}.`)
     return Number(field)
+  }
+  const tripId = value.get('tripId')
+  if (
+    tripId !== null &&
+    (typeof tripId !== 'string' || !/^[a-f0-9-]{36}$/.test(tripId))
+  ) {
+    throw new Error('Invalid trip.')
   }
   const locationId = numberField('locationId')
   const latitude = numberField('latitude')
@@ -112,5 +120,5 @@ export function validateUpload(value: unknown): UploadInput {
   }
   if (!isAllowedPhotoType(photo.type))
     throw new Error('Unsupported photo type.')
-  return { locationId, latitude, longitude, accuracy, photo }
+  return { locationId, tripId, latitude, longitude, accuracy, photo }
 }

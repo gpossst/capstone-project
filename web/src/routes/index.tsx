@@ -10,6 +10,13 @@ import { getLocations } from '#/lib/locations.functions'
 
 import { authClient } from '#/lib/auth-client'
 import { optimizePhoto } from '#/lib/optimize-photo'
+import {
+  startTrip,
+  endTrip,
+  getActiveTrip,
+  recordTripPosition,
+  getSubmissionReward,
+} from '#/lib/trips.functions'
 import { submitPhoto } from '#/lib/submissions.functions'
 import { distanceMeters, SUBMISSION_RADIUS_METERS } from '#/lib/submissions'
 import { followRoute } from '#/lib/route'
@@ -61,6 +68,102 @@ function Home() {
   const uploading = uploadState !== null
   const [uploadMessage, setUploadMessage] = useState('')
   const [uploadError, setUploadError] = useState('')
+  const [trip, setTrip] = useState<{
+    id: string
+    distance_meters: number
+  } | null>(null)
+  const tripRef = useRef(trip)
+  const trackingQueue = useRef(Promise.resolve())
+  const [tripBusy, setTripBusy] = useState(false)
+  const trackFix = useRef<(fix: GeolocationPosition) => void>(() => {})
+  const userId = session?.user.id
+  useEffect(() => {
+    let disposed = false
+    tripRef.current = null
+    setTrip(null)
+    if (userId)
+      void getActiveTrip()
+        .then((active) => {
+          if (!disposed) {
+            tripRef.current = active
+            setTrip(active)
+          }
+        })
+        .catch(() =>
+          setUploadError('Unable to load your trip. Refresh and try again.'),
+        )
+    return () => {
+      disposed = true
+    }
+  }, [userId])
+
+  const isCurrentTrip = (id: string) => tripRef.current?.id === id
+  trackFix.current = (fix) => {
+    const active = tripRef.current
+    if (!active || uploading || tripBusy || fix.coords.accuracy > 100) return
+    trackingQueue.current = trackingQueue.current.then(async () => {
+      if (!isCurrentTrip(active.id)) return
+      try {
+        const updated = await recordTripPosition({
+          data: {
+            tripId: active.id,
+            latitude: fix.coords.latitude,
+            longitude: fix.coords.longitude,
+            accuracy: fix.coords.accuracy,
+          },
+        })
+        if (isCurrentTrip(updated.id)) {
+          tripRef.current = updated
+          setTrip(updated)
+        }
+      } catch (error) {
+        setUploadError(
+          error instanceof Error
+            ? error.message
+            : 'Unable to record trip mileage.',
+        )
+      }
+    })
+  }
+
+  async function toggleTrip() {
+    setTripBusy(true)
+    setUploadError('')
+    try {
+      await trackingQueue.current
+      if (tripRef.current) {
+        await endTrip()
+        tripRef.current = null
+        setTrip(null)
+      } else {
+        const fresh = await new Promise<GeolocationPosition>(
+          (resolve, reject) =>
+            navigator.geolocation.getCurrentPosition(resolve, reject, {
+              enableHighAccuracy: true,
+              maximumAge: 0,
+              timeout: 15_000,
+            }),
+        )
+        const active = await startTrip({
+          data: {
+            latitude: fresh.coords.latitude,
+            longitude: fresh.coords.longitude,
+            accuracy: fresh.coords.accuracy,
+          },
+        })
+        tripRef.current = active
+        setTrip(active)
+        setPosition(fresh)
+        requestLocation.current?.()
+      }
+    } catch (error) {
+      setUploadError(
+        error instanceof Error ? error.message : 'Unable to update your trip.',
+      )
+    } finally {
+      setTripBusy(false)
+    }
+  }
   const nearby = position
     ? locations.filter(
         (location) =>
@@ -78,6 +181,30 @@ function Home() {
   const target =
     nearby.find((location) => location.id === selectedLocationId) ??
     nearby.find((_, index) => index === 0)
+
+  const [reward, setReward] = useState<Awaited<
+    ReturnType<typeof getSubmissionReward>
+  > | null>(null)
+  const [rewardError, setRewardError] = useState(false)
+  const targetId = target?.id
+  const tripId = trip?.id
+  const recordedMeters = trip?.distance_meters
+  useEffect(() => {
+    let disposed = false
+    setReward(null)
+    setRewardError(false)
+    if (tripId && targetId)
+      void getSubmissionReward({ data: { tripId, locationId: targetId } })
+        .then((value) => {
+          if (!disposed) setReward(value)
+        })
+        .catch(() => {
+          if (!disposed) setRewardError(true)
+        })
+    return () => {
+      disposed = true
+    }
+  }, [tripId, targetId, recordedMeters])
 
   useEffect(() => {
     if (!position) return
@@ -121,11 +248,17 @@ function Home() {
       data.set('longitude', String(fresh.coords.longitude))
       data.set('accuracy', String(fresh.coords.accuracy))
       data.set('photo', optimized)
+      await trackingQueue.current
+      if (tripRef.current) data.set('tripId', tripRef.current.id)
       setUploadState('uploading')
-      await submitPhoto({ data })
+      const submitted = await submitPhoto({ data })
       await router.invalidate()
       setUploadMessage(
-        `Photo submitted for ${location.name}. It is pending review.`,
+        `Photo submitted for ${location.name}. ${
+          submitted.alreadyEarned
+            ? '0 additional points: points for this trip and place have already been earned.'
+            : `${submitted.points.toLocaleString('en-US')} points awaiting approval.`
+        } Your photo is pending review.`,
       )
     } catch (error) {
       setUploadError(
@@ -383,6 +516,27 @@ function Home() {
         >
           Use my location
         </button>
+        {session && (
+          <div className="map-upload">
+            <button
+              type="button"
+              className="map-location-button"
+              disabled={tripBusy || uploading}
+              onClick={() => void toggleTrip()}
+            >
+              {tripBusy ? 'Updating trip…' : trip ? 'End trip' : 'Start trip'}
+            </button>
+            <p>
+              {trip
+                ? `Trip: ${(trip.distance_meters / 1609.344).toFixed(2)} miles recorded.`
+                : 'Start a trip before traveling to earn points.'}
+            </p>
+            <p>
+              Earn 100 points per mile after your photo is accepted. Keep this
+              page open and location access on while traveling.
+            </p>
+          </div>
+        )}
         {target && (
           <div className="map-upload">
             {nearby.length > 1 ? (
@@ -390,7 +544,7 @@ function Home() {
                 Nearby marker
                 <select
                   value={target.id}
-                  disabled={uploading}
+                  disabled={uploading || tripBusy}
                   onChange={(event) =>
                     setSelectedLocationId(Number(event.target.value))
                   }
@@ -410,10 +564,21 @@ function Home() {
             <p>You’re within 100 feet. Submit a photo of this location.</p>
             {session ? (
               <>
+                <p role="status">
+                  {!trip
+                    ? '0 points: start a trip before traveling to record mileage.'
+                    : rewardError
+                      ? 'Point estimate unavailable. Your submission will confirm its points.'
+                      : !reward
+                        ? 'Calculating points…'
+                        : reward.alreadyEarned
+                          ? '0 additional points: already earned for this trip and place.'
+                          : `Estimated ${reward.points.toLocaleString('en-US')} points after approval.`}
+                </p>
                 <button
                   type="button"
                   className="auth-button"
-                  disabled={uploading}
+                  disabled={uploading || tripBusy}
                   onClick={() => photoInput.current?.click()}
                 >
                   {uploadState === 'preparing'
@@ -429,7 +594,7 @@ function Home() {
                   aria-label={`Photo of ${target.name}`}
                   className="sr-only"
                   tabIndex={-1}
-                  disabled={uploading}
+                  disabled={uploading || tripBusy}
                   onChange={(event) => {
                     const photo = event.target.files?.[0]
                     event.target.value = ''
