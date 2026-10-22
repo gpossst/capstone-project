@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { randomInt, randomUUID } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { test } from 'node:test'
-import { fromCrossJSON } from 'seroval'
+import { fromCrossJSON, toJSONAsync } from 'seroval'
 import { createDefaultSerovalPlugins } from '@tanstack/router-core/ssr/client'
 
 // Run only against an isolated, migrated local D1/R2 dev server.
@@ -30,23 +30,43 @@ async function signup() {
     .join('; ')
 }
 
-async function serverFunction(name, cookie, form) {
+async function serverFunction(
+  name,
+  cookie,
+  form,
+  moduleName = 'submissions',
+  method = form ? 'POST' : 'GET',
+) {
   const module = await (
-    await fetch(`${origin}/src/lib/submissions.functions.ts`)
+    await fetch(`${origin}/src/lib/${moduleName}.functions.ts`)
   ).text()
   const id = module.match(
     new RegExp(`${name}[\\s\\S]*?createClientRpc\\("([^"\\n]+)`),
   )?.[1]
   assert.ok(id, 'Integration test requires the Vite dev server')
-  const response = await fetch(`${origin}/_serverFn/${id}`, {
-    method: form ? 'POST' : 'GET',
+  const query =
+    method === 'GET' && form
+      ? `?payload=${encodeURIComponent(JSON.stringify(await toJSONAsync({ data: form })))}`
+      : ''
+  const response = await fetch(`${origin}/_serverFn/${id}${query}`, {
+    method,
     headers: {
       Origin: origin,
       'x-tsr-serverFn': 'true',
       Accept: 'application/json',
+      ...(form && !(form instanceof FormData)
+        ? { 'Content-Type': 'application/json' }
+        : {}),
       ...(cookie ? { Cookie: cookie } : {}),
     },
-    ...(form ? { body: form } : {}),
+    ...(form && method !== 'GET'
+      ? {
+          body:
+            form instanceof FormData
+              ? form
+              : JSON.stringify(await toJSONAsync({ data: form })),
+        }
+      : {}),
   })
   const body = await response.json()
   return {
@@ -145,6 +165,7 @@ test('upload proximity, validation, ownership, private R2 photos and account his
   )
   assert.equal(uploaded.status, 200)
   assert.equal(uploaded.result.status, 'pending')
+  assert.equal(uploaded.result.points, 0)
   const history = (await serverFunction('getMySubmissions', cookie)).result
   assert.equal(history.length, 1)
   assert.equal(history[0].id, uploaded.result.id)
@@ -330,4 +351,106 @@ test('markers follow the current user’s statuses and allow repeated rejected s
   history = (await serverFunction('getMySubmissions', cookie)).result
   assert.equal(history.filter((row) => row.status === 'rejected').length, 3)
   assert.equal(history.filter((row) => row.status === 'accepted').length, 1)
+})
+
+test('trip mileage is linked to the upload and awarded only after acceptance', async () => {
+  const location = await releasedLocation()
+  const cookie = await signup()
+  const other = await signup()
+  const tripFn = (name, owner = cookie, data, method) =>
+    serverFunction(name, owner, data, 'trips', method)
+  assert.equal((await tripFn('getMyPoints', '')).status, 401)
+  assert.equal((await tripFn('getMyPoints')).result, 0)
+  const started = await tripFn('startTrip', cookie, {
+    latitude: location.latitude - 0.01,
+    longitude: location.longitude,
+    accuracy: 5,
+  })
+  assert.equal(started.status, 200)
+  assert.ok(started.result?.id, JSON.stringify(started))
+  const tripId = started.result.id
+  const fix = {
+    tripId,
+    latitude: location.latitude - 0.005,
+    longitude: location.longitude,
+    accuracy: 5,
+  }
+  const foreignFix = await tripFn('recordTripPosition', other, fix)
+  assert.ok(foreignFix.error)
+  assert.equal((await tripFn('recordTripPosition', cookie, fix)).status, 200)
+  const preview = await tripFn(
+    'getSubmissionReward',
+    cookie,
+    { tripId, locationId: location.id },
+    'GET',
+  )
+  assert.equal(preview.result.points, 34)
+  assert.ok(
+    (
+      await tripFn(
+        'getSubmissionReward',
+        other,
+        { tripId, locationId: location.id },
+        'GET',
+      )
+    ).error,
+  )
+  const foreignUpload = await serverFunction(
+    'submitPhoto',
+    other,
+    uploadForm(location, { tripId }),
+  )
+  assert.match(foreignUpload.error.message, /Start a trip/)
+  const upload = await serverFunction(
+    'submitPhoto',
+    cookie,
+    uploadForm(location, { tripId }),
+  )
+  assert.equal(upload.status, 200, JSON.stringify(upload))
+  assert.ok(upload.result?.id, upload.error?.stack ?? JSON.stringify(upload))
+  assert.equal(upload.result.points, 69)
+  assert.equal(upload.result.alreadyEarned, false)
+  const pendingAccount = await (
+    await fetch(`${origin}/account`, { headers: { Cookie: cookie } })
+  ).text()
+  assert.ok(
+    pendingAccount
+      .replace(/<!--.*?-->/gs, '')
+      .includes('69 points awaiting approval'),
+  )
+  assert.ok(pendingAccount.includes('Your visited places will appear here'))
+  assert.equal(
+    (await serverFunction('getMySubmissions', cookie)).result[0].tripId,
+    tripId,
+  )
+  assert.equal((await tripFn('getMyPoints')).result, 0)
+  reviewSubmission(upload.result.id, 'accepted')
+  assert.equal((await tripFn('getMyPoints')).result, 69)
+  assert.equal((await tripFn('getMyPoints', other)).result, 0)
+  const duplicate = await serverFunction(
+    'submitPhoto',
+    cookie,
+    uploadForm(location, { tripId }),
+  )
+  assert.equal(duplicate.result.points, 0)
+  assert.equal(duplicate.result.alreadyEarned, true)
+  reviewSubmission(duplicate.result.id, 'accepted')
+  assert.equal((await tripFn('getMyPoints')).result, 69)
+  assert.equal((await tripFn('endTrip', cookie, undefined, 'POST')).status, 200)
+  assert.equal((await tripFn('getActiveTrip')).result, null)
+  assert.equal((await tripFn('getMyPoints')).result, 69)
+  const account = await (
+    await fetch(`${origin}/account`, { headers: { Cookie: cookie } })
+  ).text()
+  assert.ok(account.replace(/<!--.*?-->/gs, '').includes('69 points earned'))
+  const visited = account.match(
+    /<section[^>]+aria-labelledby="visited-title"[^>]*>([\s\S]*?)<\/section>/,
+  )?.[1]
+  assert.ok(visited, 'Profile contains a visited places section')
+  assert.equal(
+    visited.split(location.name).length - 1,
+    1,
+    'Repeated accepted photos list the place once',
+  )
+  assert.ok(visited.replace(/<!--.*?-->/gs, '').includes('69 points earned'))
 })

@@ -9,7 +9,7 @@ Admins create locations and give each a release date in the admin app. Once a lo
 ### Product and launch
 
 - [ ] Redesign the app.
-- [ ] Add a points system.
+- [x] Add trip mileage points, gated on accepted location submissions.
 - [ ] Add a leaderboard.
 - [ ] Populate locations and their release dates, and test the release schedule.
 
@@ -154,3 +154,33 @@ AUTH_TEST_ORIGIN=http://localhost:3001 npm run test:auth
 Integration checks exercise authentication, invalid/out-of-range uploads, unreleased markers, real local R2 retrieval, owner-only photo access, account history, and cross-user isolation. Test accounts and photos remain in `.wrangler/submissions-test`. Unit tests run without a dev server.
 
 Uploads require a valid server-side login session before input validation or storage access. Each user gets five upload attempts in a ten-minute window, starting with their first attempt; failed attempts count. A separate D1 `upload_rate_limits` table reserves each attempt with an atomic upsert, so parallel requests and separate Workers share the limit. Rejected requests return HTTP 429 with a message showing how long to wait. Rejections do not extend the window, and Better Auth counter cleanup cannot reset upload limits. Apply the included database migration before deploying this change.
+
+## Trip points
+
+Sign in and select **Start trip** before traveling. Keep the map open with location
+access enabled. **Use my location** resumes tracking an active trip after a reload;
+**End trip** stops it. Mileage is the sum of distances between recorded GPS fixes,
+ignoring movement within the fix's accuracy radius (at least 5 meters). Fixes with
+accuracy worse than 100 meters cannot record mileage. Tracking requires an open page
+and a connection; offline or background travel is not recorded reliably.
+
+An upload made during a trip saves the mileage of the leg since the previous
+location upload (or trip start for the first location). Each completed 0.01 mile
+is worth 1 point, rounding down per leg. Points appear on `/account` only after an
+accepted submission by that user for that exact trip and location. Pending and
+rejected submissions earn zero. Repeated submissions retain the first mileage
+snapshot and never multiply points. Changing a review status updates the derived
+total immediately. The upload panel previews estimated points; the confirmation shows
+the saved points awaiting approval. The profile lists each accepted place once,
+with its earned points, alongside the overall total and submission history.
+Trips without accepted submissions and older submissions without
+a trip earn no points. Ending a trip does not remove earned or pending points.
+
+Apply migration `0004_public_sleeper.sql` before running this feature. GPS data can
+be spoofed, as with existing photo proximity checks; review remains the evidence
+check. The existing admin review TODO still applies. No remote migration is run
+by the tests below.
+
+```sh
+npm run test:trips
+```

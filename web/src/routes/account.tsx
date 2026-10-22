@@ -1,5 +1,7 @@
 import { Link, createFileRoute, redirect } from '@tanstack/react-router'
 import { getSession } from '#/lib/auth.functions'
+import { summarizeVisitedLocations } from '#/lib/trips'
+import { getMyPoints } from '#/lib/trips.functions'
 import { getMySubmissions } from '#/lib/submissions.functions'
 import BetterAuthHeader from '#/integrations/better-auth/header-user'
 
@@ -9,28 +11,66 @@ export const Route = createFileRoute('/account')({
     if (!session) throw redirect({ to: '/login' })
     return { user: session.user }
   },
-  loader: () => getMySubmissions(),
-  head: () => ({ meta: [{ title: 'Your account | Capstone' }] }),
+  loader: async () => {
+    const [submissions, points] = await Promise.all([
+      getMySubmissions(),
+      getMyPoints(),
+    ])
+    return { submissions, points }
+  },
+  head: () => ({ meta: [{ title: 'Your profile | Capstone' }] }),
   component: Account,
 })
 
 function Account() {
   const { user } = Route.useRouteContext()
-  const submissions = Route.useLoaderData()
+  const { submissions, points } = Route.useLoaderData()
+  const visitedPlaces = summarizeVisitedLocations(submissions)
+  const acceptedTrips = new Set(
+    submissions
+      .filter((submission) => submission.status === 'accepted')
+      .map((submission) => `${submission.tripId}:${submission.locationId}`),
+  )
   return (
     <main className="auth-page account-page">
       <Link to="/" className="auth-map-link">
         Back to the map
       </Link>
       <section className="auth-panel">
-        <h1 className="display-title">Your account</h1>
+        <h1 className="display-title">Your profile</h1>
         <dl className="account-details">
           <dt>Name</dt>
           <dd>{user.name}</dd>
           <dt>Email</dt>
           <dd>{user.email}</dd>
         </dl>
+        <p>
+          <strong>{points.toLocaleString('en-US')} points earned</strong>
+        </p>
+        <p>
+          1 point per 0.01 mile, awarded once per trip and location after a
+          submission is accepted.
+        </p>
         <BetterAuthHeader />
+      </section>
+      <section className="account-submissions" aria-labelledby="visited-title">
+        <h2 id="visited-title" className="display-title">
+          Places you’ve visited
+        </h2>
+        {visitedPlaces.length === 0 ? (
+          <p>Your visited places will appear here once a photo is accepted.</p>
+        ) : (
+          <ul className="submission-list">
+            {visitedPlaces.map((place) => (
+              <li key={place.id}>
+                <div>
+                  <h3>{place.name}</h3>
+                  <p>{place.points.toLocaleString('en-US')} points earned</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
       <section
         className="account-submissions"
@@ -83,6 +123,19 @@ function Account() {
                         },
                       )}
                     </time>
+                  </p>
+                  <p>
+                    {submission.status === 'rejected'
+                      ? '0 points · photo not accepted'
+                      : !submission.tripId
+                        ? '0 points · no trip mileage recorded'
+                        : submission.status === 'accepted'
+                          ? `${(submission.points ?? 0).toLocaleString('en-US')} points for this trip and place`
+                          : acceptedTrips.has(
+                                `${submission.tripId}:${submission.locationId}`,
+                              )
+                            ? '0 additional points · already earned for this trip and place'
+                            : `${(submission.points ?? 0).toLocaleString('en-US')} points awaiting approval`}
                   </p>
                   {submission.reviewNote && <p>{submission.reviewNote}</p>}
                 </div>

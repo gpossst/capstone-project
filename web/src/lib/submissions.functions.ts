@@ -6,8 +6,14 @@ import {
 import { env } from 'cloudflare:workers'
 import { and, desc, eq, lte } from 'drizzle-orm'
 import { getDb } from '#/db'
-import { locations, submissions } from '#/db/schema'
+import { locations, submissions, tripLocations } from '#/db/schema'
 import { requireSession } from './auth.functions'
+import {
+  recordPosition,
+  getTripReward,
+  SNAPSHOT_TRIP_LOCATION_SQL,
+  validateTripPosition,
+} from './trips'
 import { reserveUploadAttempt } from './upload-rate-limit'
 import {
   MAX_PHOTO_BYTES,
@@ -75,6 +81,15 @@ export const submitPhoto = createServerFn({ method: 'POST' })
       throw new Error('Photo content does not match its type.')
     }
 
+    if (form.tripId) {
+      await recordPosition(
+        env.DB,
+        context.uploadUserId,
+        validateTripPosition(form),
+        form.tripId,
+      )
+    }
+
     const id = crypto.randomUUID()
     const key = `submissions/${context.uploadUserId}/${id}`
     await env.SUBMISSIONS_BUCKET.put(key, bytes, {
@@ -82,7 +97,8 @@ export const submitPhoto = createServerFn({ method: 'POST' })
       customMetadata: { ownerId: context.uploadUserId, submissionId: id },
     })
     try {
-      await db.insert(submissions).values({
+      const insert = db.insert(submissions).values({
+        tripId: form.tripId,
         id,
         userId: context.uploadUserId,
         locationId: form.locationId,
@@ -92,11 +108,33 @@ export const submitPhoto = createServerFn({ method: 'POST' })
         photoKey: key,
         photoType: form.photo.type as AllowedPhotoType,
       })
+      if (form.tripId) {
+        // Snapshot mileage and save the submission together; retries keep the first snapshot.
+        const query = insert.toSQL()
+        await env.DB.batch([
+          env.DB.prepare(SNAPSHOT_TRIP_LOCATION_SQL).bind(
+            form.tripId,
+            form.locationId,
+            context.uploadUserId,
+          ),
+          env.DB.prepare(query.sql).bind(...query.params),
+        ])
+      } else {
+        await insert
+      }
     } catch (error) {
       await env.SUBMISSIONS_BUCKET.delete(key).catch(() => undefined)
       throw error
     }
-    return { id, status: 'pending' as const }
+    const reward = form.tripId
+      ? await getTripReward(
+          env.DB,
+          context.uploadUserId,
+          form.tripId,
+          form.locationId,
+        )
+      : { points: 0, distanceMeters: 0, alreadyEarned: false }
+    return { id, status: 'pending' as const, ...reward }
   })
 
 export const getMySubmissions = createServerFn({ method: 'GET' }).handler(
@@ -106,6 +144,9 @@ export const getMySubmissions = createServerFn({ method: 'GET' }).handler(
       .select({
         id: submissions.id,
         locationId: submissions.locationId,
+        tripId: submissions.tripId,
+        points: tripLocations.points,
+        distanceMeters: tripLocations.distanceMeters,
         locationName: locations.name,
         status: submissions.status,
         reviewNote: submissions.reviewNote,
@@ -113,6 +154,13 @@ export const getMySubmissions = createServerFn({ method: 'GET' }).handler(
       })
       .from(submissions)
       .innerJoin(locations, eq(submissions.locationId, locations.id))
+      .leftJoin(
+        tripLocations,
+        and(
+          eq(submissions.tripId, tripLocations.tripId),
+          eq(submissions.locationId, tripLocations.locationId),
+        ),
+      )
       .where(eq(submissions.userId, session.user.id))
       .orderBy(desc(submissions.createdAt))
     return rows.map((row) => ({
