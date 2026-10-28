@@ -36,6 +36,13 @@
       "when": 1792635991795,
       "tag": "0004_public_sleeper",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1793221119309,
+      "tag": "0005_add_user_role",
+      "breakpoints": true
     }
   ]
 }
