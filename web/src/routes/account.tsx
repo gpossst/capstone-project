@@ -3,13 +3,14 @@ import { getSession } from '#/lib/auth.functions'
 import { summarizeVisitedLocations } from '#/lib/trips'
 import { getMyPoints } from '#/lib/trips.functions'
 import { getMySubmissions } from '#/lib/submissions.functions'
+import { getAdminAccess } from '#/lib/submission-review.functions'
 import BetterAuthHeader from '#/integrations/better-auth/header-user'
 
 export const Route = createFileRoute('/account')({
   beforeLoad: async () => {
     const session = await getSession()
     if (!session) throw redirect({ to: '/login' })
-    return { user: session.user }
+    return { user: session.user, isAdmin: await getAdminAccess() }
   },
   loader: async () => {
     const [submissions, points] = await Promise.all([
@@ -23,13 +24,13 @@ export const Route = createFileRoute('/account')({
 })
 
 function Account() {
-  const { user } = Route.useRouteContext()
+  const { user, isAdmin } = Route.useRouteContext()
   const { submissions, points } = Route.useLoaderData()
   const visitedPlaces = summarizeVisitedLocations(submissions)
   const acceptedTrips = new Set(
     submissions
       .filter((submission) => submission.status === 'accepted')
-      .map((submission) => `${submission.tripId}:${submission.locationId}`),
+      .map((submission) => submission.locationId),
   )
   return (
     <main className="auth-page account-page">
@@ -48,10 +49,23 @@ function Account() {
           <strong>{points.toLocaleString('en-US')} points earned</strong>
         </p>
         <p>
-          1 point per 0.01 mile, awarded once per trip and location after a
-          submission is accepted.
+          1 point per 0.01 mile, awarded once per location after a submission is
+          accepted.
         </p>
+        {isAdmin && (
+          <p>
+            <Link to="/admin">Admin dashboard</Link>
+          </p>
+        )}
         <BetterAuthHeader />
+        <p>
+          <Link to="/leaderboard">Your rank and weekly rewards</Link>
+        </p>
+        <p>
+          <Link to="/gallery" search={{ page: 1 }}>
+            Browse accepted images
+          </Link>
+        </p>
       </section>
       <section className="account-submissions" aria-labelledby="visited-title">
         <h2 id="visited-title" className="display-title">
@@ -127,15 +141,11 @@ function Account() {
                   <p>
                     {submission.status === 'rejected'
                       ? '0 points · photo not accepted'
-                      : !submission.tripId
-                        ? '0 points · no trip mileage recorded'
-                        : submission.status === 'accepted'
-                          ? `${(submission.points ?? 0).toLocaleString('en-US')} points for this trip and place`
-                          : acceptedTrips.has(
-                                `${submission.tripId}:${submission.locationId}`,
-                              )
-                            ? '0 additional points · already earned for this trip and place'
-                            : `${(submission.points ?? 0).toLocaleString('en-US')} points awaiting approval`}
+                      : submission.status === 'accepted'
+                        ? `${(submission.awardedPoints ?? 0).toLocaleString('en-US')} points earned for this place`
+                        : acceptedTrips.has(submission.locationId)
+                          ? '0 additional points · already earned for this place'
+                          : `${submission.points.toLocaleString('en-US')} points awaiting approval`}
                   </p>
                   {submission.reviewNote && <p>{submission.reviewNote}</p>}
                 </div>

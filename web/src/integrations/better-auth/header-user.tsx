@@ -36,6 +36,9 @@ export default function BetterAuthHeader() {
       ) : (
         <>
           <Link to="/account">{session.user.name}</Link>
+          <Link to="/friends" search={{ q: '' }}>
+            Friends
+          </Link>
           <button type="button" onClick={signOut} disabled={pending}>
             {pending ? 'Signing out…' : 'Sign out'}
           </button>

@@ -43,6 +43,27 @@
       "when": 1793221119309,
       "tag": "0005_add_user_role",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1793230846579,
+      "tag": "0006_large_rogue",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1793230856768,
+      "tag": "0007_leaderboard_scoring",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1793231469276,
+      "tag": "0008_mileage_scoring",
+      "breakpoints": true
     }
   ]
 }

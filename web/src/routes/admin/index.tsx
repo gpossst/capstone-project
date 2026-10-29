@@ -100,7 +100,7 @@ function AdminDashboard() {
               reject submissions.
             </p>
 
-            <p>Management tools coming soon.</p>
+            <Link to="/admin/submissions">Review submissions</Link>
           </section>
 
           {/* User Management */}

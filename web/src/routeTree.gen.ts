@@ -11,13 +11,18 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AccountRouteImport } from './routes/account'
+import { Route as FriendsRouteImport } from './routes/friends'
+import { Route as GalleryRouteImport } from './routes/gallery'
 import { Route as LeaderboardRouteImport } from './routes/leaderboard'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as AdminLocationsRouteImport } from './routes/admin/locations'
+import { Route as AdminSubmissionsRouteImport } from './routes/admin/submissions'
+import { Route as ProfilesUserIdRouteImport } from './routes/profiles/$userId'
 import { Route as UsersUserIdRouteImport } from './routes/users.$userId'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as ApiGalleryIdPhotoRouteImport } from './routes/api/gallery/$id/photo'
 import { Route as ApiSubmissionsIdPhotoRouteImport } from './routes/api/submissions/$id/photo'
 
 const IndexRoute = IndexRouteImport.update({
@@ -28,6 +33,16 @@ const IndexRoute = IndexRouteImport.update({
 const AccountRoute = AccountRouteImport.update({
   id: '/account',
   path: '/account',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FriendsRoute = FriendsRouteImport.update({
+  id: '/friends',
+  path: '/friends',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GalleryRoute = GalleryRouteImport.update({
+  id: '/gallery',
+  path: '/gallery',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LeaderboardRoute = LeaderboardRouteImport.update({
@@ -55,6 +70,16 @@ const AdminLocationsRoute = AdminLocationsRouteImport.update({
   path: '/admin/locations',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminSubmissionsRoute = AdminSubmissionsRouteImport.update({
+  id: '/admin/submissions',
+  path: '/admin/submissions',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProfilesUserIdRoute = ProfilesUserIdRouteImport.update({
+  id: '/profiles/$userId',
+  path: '/profiles/$userId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const UsersUserIdRoute = UsersUserIdRouteImport.update({
   id: '/users/$userId',
   path: '/users/$userId',
@@ -63,6 +88,11 @@ const UsersUserIdRoute = UsersUserIdRouteImport.update({
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiGalleryIdPhotoRoute = ApiGalleryIdPhotoRouteImport.update({
+  id: '/api/gallery/$id/photo',
+  path: '/api/gallery/$id/photo',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiSubmissionsIdPhotoRoute = ApiSubmissionsIdPhotoRouteImport.update({
@@ -74,38 +104,53 @@ const ApiSubmissionsIdPhotoRoute = ApiSubmissionsIdPhotoRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
+  '/friends': typeof FriendsRoute
+  '/gallery': typeof GalleryRoute
   '/leaderboard': typeof LeaderboardRoute
   '/login': typeof LoginRoute
   '/signup': typeof SignupRoute
   '/admin/locations': typeof AdminLocationsRoute
+  '/admin/submissions': typeof AdminSubmissionsRoute
+  '/profiles/$userId': typeof ProfilesUserIdRoute
   '/users/$userId': typeof UsersUserIdRoute
   '/admin/': typeof AdminIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/gallery/$id/photo': typeof ApiGalleryIdPhotoRoute
   '/api/submissions/$id/photo': typeof ApiSubmissionsIdPhotoRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
+  '/friends': typeof FriendsRoute
+  '/gallery': typeof GalleryRoute
   '/leaderboard': typeof LeaderboardRoute
   '/login': typeof LoginRoute
   '/signup': typeof SignupRoute
   '/admin/locations': typeof AdminLocationsRoute
+  '/admin/submissions': typeof AdminSubmissionsRoute
+  '/profiles/$userId': typeof ProfilesUserIdRoute
   '/users/$userId': typeof UsersUserIdRoute
   '/admin': typeof AdminIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/gallery/$id/photo': typeof ApiGalleryIdPhotoRoute
   '/api/submissions/$id/photo': typeof ApiSubmissionsIdPhotoRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
+  '/friends': typeof FriendsRoute
+  '/gallery': typeof GalleryRoute
   '/leaderboard': typeof LeaderboardRoute
   '/login': typeof LoginRoute
   '/signup': typeof SignupRoute
   '/admin/locations': typeof AdminLocationsRoute
+  '/admin/submissions': typeof AdminSubmissionsRoute
+  '/profiles/$userId': typeof ProfilesUserIdRoute
   '/users/$userId': typeof UsersUserIdRoute
   '/admin/': typeof AdminIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/gallery/$id/photo': typeof ApiGalleryIdPhotoRoute
   '/api/submissions/$id/photo': typeof ApiSubmissionsIdPhotoRoute
 }
 export interface FileRouteTypes {
@@ -113,50 +158,70 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/account'
+    | '/friends'
+    | '/gallery'
     | '/leaderboard'
     | '/login'
     | '/signup'
     | '/admin/locations'
+    | '/admin/submissions'
+    | '/profiles/$userId'
     | '/users/$userId'
     | '/admin/'
     | '/api/auth/$'
+    | '/api/gallery/$id/photo'
     | '/api/submissions/$id/photo'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/account'
+    | '/friends'
+    | '/gallery'
     | '/leaderboard'
     | '/login'
     | '/signup'
     | '/admin/locations'
+    | '/admin/submissions'
+    | '/profiles/$userId'
     | '/users/$userId'
     | '/admin'
     | '/api/auth/$'
+    | '/api/gallery/$id/photo'
     | '/api/submissions/$id/photo'
   id:
     | '__root__'
     | '/'
     | '/account'
+    | '/friends'
+    | '/gallery'
     | '/leaderboard'
     | '/login'
     | '/signup'
     | '/admin/locations'
+    | '/admin/submissions'
+    | '/profiles/$userId'
     | '/users/$userId'
     | '/admin/'
     | '/api/auth/$'
+    | '/api/gallery/$id/photo'
     | '/api/submissions/$id/photo'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AccountRoute: typeof AccountRoute
+  FriendsRoute: typeof FriendsRoute
+  GalleryRoute: typeof GalleryRoute
   LeaderboardRoute: typeof LeaderboardRoute
   LoginRoute: typeof LoginRoute
   SignupRoute: typeof SignupRoute
   AdminLocationsRoute: typeof AdminLocationsRoute
+  AdminSubmissionsRoute: typeof AdminSubmissionsRoute
+  ProfilesUserIdRoute: typeof ProfilesUserIdRoute
   UsersUserIdRoute: typeof UsersUserIdRoute
   AdminIndexRoute: typeof AdminIndexRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  ApiGalleryIdPhotoRoute: typeof ApiGalleryIdPhotoRoute
   ApiSubmissionsIdPhotoRoute: typeof ApiSubmissionsIdPhotoRoute
 }
 
@@ -174,6 +239,20 @@ declare module '@tanstack/react-router' {
       path: '/account'
       fullPath: '/account'
       preLoaderRoute: typeof AccountRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/friends': {
+      id: '/friends'
+      path: '/friends'
+      fullPath: '/friends'
+      preLoaderRoute: typeof FriendsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/gallery': {
+      id: '/gallery'
+      path: '/gallery'
+      fullPath: '/gallery'
+      preLoaderRoute: typeof GalleryRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/leaderboard': {
@@ -211,6 +290,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminLocationsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin/submissions': {
+      id: '/admin/submissions'
+      path: '/admin/submissions'
+      fullPath: '/admin/submissions'
+      preLoaderRoute: typeof AdminSubmissionsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/profiles/$userId': {
+      id: '/profiles/$userId'
+      path: '/profiles/$userId'
+      fullPath: '/profiles/$userId'
+      preLoaderRoute: typeof ProfilesUserIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/users/$userId': {
       id: '/users/$userId'
       path: '/users/$userId'
@@ -223,6 +316,13 @@ declare module '@tanstack/react-router' {
       path: '/api/auth/$'
       fullPath: '/api/auth/$'
       preLoaderRoute: typeof ApiAuthSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/gallery/$id/photo': {
+      id: '/api/gallery/$id/photo'
+      path: '/api/gallery/$id/photo'
+      fullPath: '/api/gallery/$id/photo'
+      preLoaderRoute: typeof ApiGalleryIdPhotoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/submissions/$id/photo': {
@@ -238,13 +338,18 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AccountRoute: AccountRoute,
+  FriendsRoute: FriendsRoute,
+  GalleryRoute: GalleryRoute,
   LeaderboardRoute: LeaderboardRoute,
   LoginRoute: LoginRoute,
   SignupRoute: SignupRoute,
   AdminLocationsRoute: AdminLocationsRoute,
+  AdminSubmissionsRoute: AdminSubmissionsRoute,
+  ProfilesUserIdRoute: ProfilesUserIdRoute,
   UsersUserIdRoute: UsersUserIdRoute,
   AdminIndexRoute: AdminIndexRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
+  ApiGalleryIdPhotoRoute: ApiGalleryIdPhotoRoute,
   ApiSubmissionsIdPhotoRoute: ApiSubmissionsIdPhotoRoute,
 }
 export const routeTree = rootRouteImport
