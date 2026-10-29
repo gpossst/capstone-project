@@ -687,3 +687,278 @@ button:disabled {
 .submission-status-rejected {
   color: #a32121;
 }
+
+
+/* ==========================================================
+   Admin Location Management
+   ========================================================== */
+
+/*
+ * Keep the admin location page centered and provide a
+ * wider content area for tables and editing forms.
+ */
+.admin-locations-page {
+  width: 100%;
+  max-width: none;
+  align-items: center;
+  padding-bottom: 4rem;
+  gap: 1.5rem;
+}
+
+/* Main location-management heading panel. */
+.admin-locations-page > .auth-panel {
+  width: min(100%, 850px);
+  max-width: 850px;
+  box-sizing: border-box;
+  margin: 1rem auto 0;
+  padding: 2rem;
+}
+
+/* Consistent headings and section spacing. */
+.admin-locations-page .display-title {
+  margin-bottom: 1rem;
+}
+
+.admin-locations-page h2 {
+  margin-top: 0;
+}
+
+/* Style buttons consistently throughout this page. */
+.admin-locations-page button {
+  background: #173f44;
+  color: white;
+  border: 1px solid #173f44;
+  border-radius: 8px;
+  padding: 0.7rem 1.2rem;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.admin-locations-page button:hover:not(:disabled) {
+  background: #28616a;
+}
+
+.admin-locations-page button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Keep status messages with the main content. */
+.admin-location-message {
+  width: min(100%, 850px);
+  box-sizing: border-box;
+  margin: 0 auto;
+  padding: 1rem 1.25rem;
+  background: #e4f3e9;
+  border: 1px solid #b5d8c2;
+  border-radius: 8px;
+  color: #174e37;
+  font-weight: 500;
+}
+
+/* ==========================================================
+   Location Table
+   ========================================================== */
+
+.admin-location-list {
+  width: min(100%, 850px);
+  max-width: 850px;
+  box-sizing: border-box;
+  margin: 0 auto;
+  padding: 2rem;
+  background: white;
+  border: 1px solid #dce7e2;
+  border-radius: 16px;
+}
+
+.admin-location-list table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 1rem;
+}
+
+.admin-location-list th,
+.admin-location-list td {
+  padding: 1rem 0.75rem;
+  text-align: left;
+  vertical-align: middle;
+  border-bottom: 1px solid #e5ece8;
+}
+
+.admin-location-list th {
+  background: #f0f7f3;
+  color: #173f44;
+  font-weight: 700;
+}
+
+.admin-location-list td {
+  color: #36565d;
+}
+
+.admin-location-list tbody tr:hover {
+  background: #f7faf8;
+}
+
+.admin-location-list td button {
+  padding: 0.5rem 0.9rem;
+}
+
+/* ==========================================================
+   Create / Edit Location Form
+   ========================================================== */
+
+.admin-locations-page .admin-location-form-panel {
+  width: min(100%, 850px);
+  max-width: 850px;
+  box-sizing: border-box;
+  margin: 0 auto;
+  padding: 2rem;
+}
+
+/* Stack form fields vertically with consistent spacing. */
+.admin-location-form-panel form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+/* Each field gets its own row. */
+.admin-location-form-panel form > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+/* Make labels readable and distinct from input values. */
+.admin-location-form-panel label {
+  display: block;
+  font-weight: 600;
+  font-size: 0.95rem;
+  color: #173f44;
+}
+
+/* Consistent input appearance. */
+.admin-location-form-panel input,
+.admin-location-form-panel textarea {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid #bfd1cb;
+  border-radius: 8px;
+  background: #f8fbf9;
+  color: #173f44;
+  font: inherit;
+}
+
+.admin-location-form-panel textarea {
+  min-height: 110px;
+  resize: vertical;
+}
+
+/* Clear focus indication when editing fields. */
+.admin-location-form-panel input:focus,
+.admin-location-form-panel textarea:focus {
+  outline: 2px solid #4a9a9f;
+  outline-offset: 1px;
+  background: white;
+}
+
+/* Buttons at the bottom of the form. */
+.admin-location-form-panel form > div:last-child {
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 1rem;
+}
+
+/* Responsive formatting for smaller screens. */
+@media (max-width: 600px) {
+  .admin-locations-page {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+
+  .admin-locations-page > .auth-panel,
+  .admin-location-list,
+  .admin-locations-page .admin-location-form-panel {
+    padding: 1.25rem;
+  }
+
+  .admin-location-list th,
+  .admin-location-list td {
+    padding: 0.75rem 0.5rem;
+    font-size: 0.875rem;
+  }
+}
+
+
+/* ==========================================================
+   Admin Location Map and Delete Controls
+   ========================================================== */
+
+/* Keep the location map inside the existing form layout. */
+.admin-location-map-section {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.admin-location-map-instructions {
+  color: #36565d;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.admin-location-map {
+  width: 100%;
+  height: 360px;
+  border: 1px solid #bfd1cb;
+  border-radius: 12px;
+  overflow: hidden;
+  z-index: 0;
+}
+
+/* Edit and Delete controls appear beside each other. */
+.admin-location-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+/* Distinguish destructive actions from normal actions. */
+.admin-locations-page button.admin-location-delete {
+  background: white;
+  color: #9f3434;
+  border-color: #c96565;
+}
+
+.admin-locations-page button.admin-location-delete:hover {
+  background: #fff1f1;
+  color: #812525;
+}
+
+/* Display server errors without losing the page context. */
+.admin-location-error {
+  width: min(100%, 850px);
+  box-sizing: border-box;
+  margin: 0 auto;
+  padding: 1rem 1.25rem;
+  border: 1px solid #d4a0a0;
+  border-radius: 8px;
+  background: #fff5f5;
+  color: #842929;
+}
+
+@media (max-width: 600px) {
+  .admin-location-map {
+    height: 280px;
+  }
+}

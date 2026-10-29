@@ -53,7 +53,8 @@ export const requireAdmin = createServerOnlyFn(async () => {
     .where(eq(user.id, session.user.id))
     .limit(1)
 
-  // Reject users who do not have administrator privileges.
+  // Validate both user existence and current administrator privileges.
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
   if (!currentUser || currentUser.role !== 'admin') {
     setResponseStatus(403)
     throw new Error('Administrator access required.')

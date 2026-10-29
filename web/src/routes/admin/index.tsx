@@ -1,9 +1,4 @@
-
-import {
-  Link,
-  createFileRoute,
-  redirect,
-} from '@tanstack/react-router'
+import { Link, createFileRoute, redirect } from '@tanstack/react-router'
 
 import { getSession } from '#/lib/auth.functions'
 import { getAdminDashboard } from '#/lib/admin.functions'
@@ -36,12 +31,10 @@ export const Route = createFileRoute('/admin/')({
   errorComponent: () => (
     <main className="auth-page">
       <section className="auth-panel">
-        <h1 className="display-title">
-          Admin dashboard unavailable
-        </h1>
+        <h1 className="display-title">Admin dashboard unavailable</h1>
         <p>
-          You may not have administrator access, or the
-          dashboard could not be loaded.
+          You may not have administrator access, or the dashboard could not be
+          loaded.
         </p>
         <Link to="/">Return to the map</Link>
       </section>
@@ -68,18 +61,12 @@ function AdminDashboard() {
       </Link>
 
       <section className="auth-panel">
-        <h1 className="display-title">
-          Admin Dashboard
-        </h1>
+        <h1 className="display-title">Admin Dashboard</h1>
+
+        <p>Welcome to the Capstone administration panel.</p>
 
         <p>
-          Welcome to the Capstone administration panel.
-        </p>
-
-        <p>
-          Signed in with administrator role:
-          {' '}
-          <strong>{admin.role}</strong>
+          Signed in with administrator role: <strong>{admin.role}</strong>
         </p>
       </section>
 
@@ -87,26 +74,21 @@ function AdminDashboard() {
         className="account-submissions"
         aria-labelledby="admin-management-title"
       >
-        <h2
-          id="admin-management-title"
-          className="display-title"
-        >
+        <h2 id="admin-management-title" className="display-title">
           Management
         </h2>
 
         <div className="admin-sections">
-
           {/* Location Management */}
           <section className="auth-panel">
             <h3>Locations</h3>
 
             <p>
-              Create, edit, and delete map locations.
-              Configure descriptions, coordinates,
-              and release dates.
+              Create, edit, and delete map locations. Configure descriptions,
+              coordinates, and release dates.
             </p>
 
-            <p>Management tools coming soon.</p>
+            <Link to="/admin/locations">Manage Locations</Link>
           </section>
 
           {/* Submission Management */}
@@ -114,8 +96,8 @@ function AdminDashboard() {
             <h3>Submissions</h3>
 
             <p>
-              Review submitted photos, inspect their
-              locations, and accept or reject submissions.
+              Review submitted photos, inspect their locations, and accept or
+              reject submissions.
             </p>
 
             <p>Management tools coming soon.</p>
@@ -125,14 +107,10 @@ function AdminDashboard() {
           <section className="auth-panel">
             <h3>Users</h3>
 
-            <p>
-              View registered users and manage
-              administrator permissions.
-            </p>
+            <p>View registered users and manage administrator permissions.</p>
 
             <p>Management tools coming soon.</p>
           </section>
-
         </div>
       </section>
     </main>
