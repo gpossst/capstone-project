@@ -150,6 +150,7 @@ function Home() {
   )
   const [walkError, setWalkError] = useState('')
   const fetchedAt = useRef(0)
+  const walkRequest = useRef(0)
   const routingRef = useRef(routingTo)
   routingRef.current = routingTo
   const here: LatLng | null = position
@@ -176,14 +177,19 @@ function Home() {
       return
     fetchedAt.current = Date.now()
     const to = destination.id
+    // Only the newest request may apply, so a slow older response can't
+    // replace fresher directions.
+    const request = ++walkRequest.current
+    const current = () =>
+      routingRef.current === to && walkRequest.current === request
     fetchWalkingRoute(here, [destination.latitude, destination.longitude])
       .then((next) => {
-        if (routingRef.current !== to) return
+        if (!current()) return
         setWalk({ to, route: next })
         setWalkError('')
       })
       .catch(() => {
-        if (routingRef.current === to)
+        if (current())
           setWalkError('Walking directions are unavailable. Retrying…')
       })
   }, [destination, position, route])

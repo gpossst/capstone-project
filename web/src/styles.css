@@ -1270,6 +1270,11 @@ button:disabled {
   font-size: 1.75rem;
   margin-bottom: 0.75rem;
 }
+.social-page .submission-list h2 {
+  font-size: 1rem;
+  font-weight: 700;
+  margin-bottom: 0.5rem;
+}
 .social-page section > p {
   margin-block: 0.75rem;
 }

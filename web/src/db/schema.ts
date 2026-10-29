@@ -15,6 +15,7 @@ export const user = sqliteTable('user', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
   email: text('email').notNull().unique(),
+  venmoEmail: text('venmo_email'),
   role: text('role', { enum: ['user', 'admin'] }).notNull().default('user'),
   emailVerified: integer('email_verified', { mode: 'boolean' })
     .notNull()

@@ -114,6 +114,16 @@ test('admin authorization, private photos and review decisions', async () => {
   const owner = await signup()
   const admin = await signup()
   assert.equal(
+    (await rpc('getMyNotifications', undefined, undefined, 'notifications'))
+      .status,
+    401,
+  )
+  assert.deepEqual(
+    (await rpc('getMyNotifications', owner.cookie, undefined, 'notifications'))
+      .result,
+    [],
+  )
+  assert.equal(
     (await rpc('getAdminAccess', admin.cookie)).result,
     false,
     'signup cannot grant an admin role',
@@ -215,6 +225,31 @@ test('admin authorization, private photos and review decisions', async () => {
     200,
   )
   const dashboard = (await rpc('getAdminData', admin.cookie)).result
+  const notifications = (
+    await rpc('getMyNotifications', owner.cookie, undefined, 'notifications')
+  ).result
+  assert.equal(
+    notifications.find((row) => row.id === submissionId).status,
+    'rejected',
+  )
+  assert.equal(
+    notifications.find((row) => row.id === submissionId).reviewNote,
+    decision.reviewNote,
+  )
+  assert.equal(
+    notifications.find((row) => row.id === accepted).status,
+    'accepted',
+  )
+  assert.deepEqual(
+    (await rpc('getMyNotifications', admin.cookie, undefined, 'notifications'))
+      .result,
+    [],
+  )
+  const notificationPage = await fetch(`${origin}/notifications`, {
+    headers: { Cookie: owner.cookie },
+  })
+  assert.equal(notificationPage.status, 200)
+  assert.match(await notificationPage.text(), /Please include the landmark/)
   assert.equal(
     dashboard.submissions.find((row) => row.id === accepted).status,
     'accepted',

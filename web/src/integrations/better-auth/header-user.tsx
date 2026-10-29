@@ -36,6 +36,7 @@ export default function BetterAuthHeader() {
       ) : (
         <>
           <Link to="/account">{session.user.name}</Link>
+          <Link to="/notifications">Notifications</Link>
           <Link to="/friends" search={{ q: '' }}>
             Friends
           </Link>

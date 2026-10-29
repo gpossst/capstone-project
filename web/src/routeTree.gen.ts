@@ -15,6 +15,7 @@ import { Route as FriendsRouteImport } from './routes/friends'
 import { Route as GalleryRouteImport } from './routes/gallery'
 import { Route as LeaderboardRouteImport } from './routes/leaderboard'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as NotificationsRouteImport } from './routes/notifications'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as AdminLocationsRouteImport } from './routes/admin/locations'
@@ -53,6 +54,11 @@ const LeaderboardRoute = LeaderboardRouteImport.update({
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const NotificationsRoute = NotificationsRouteImport.update({
+  id: '/notifications',
+  path: '/notifications',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SignupRoute = SignupRouteImport.update({
@@ -108,6 +114,7 @@ export interface FileRoutesByFullPath {
   '/gallery': typeof GalleryRoute
   '/leaderboard': typeof LeaderboardRoute
   '/login': typeof LoginRoute
+  '/notifications': typeof NotificationsRoute
   '/signup': typeof SignupRoute
   '/admin/locations': typeof AdminLocationsRoute
   '/admin/submissions': typeof AdminSubmissionsRoute
@@ -125,6 +132,7 @@ export interface FileRoutesByTo {
   '/gallery': typeof GalleryRoute
   '/leaderboard': typeof LeaderboardRoute
   '/login': typeof LoginRoute
+  '/notifications': typeof NotificationsRoute
   '/signup': typeof SignupRoute
   '/admin/locations': typeof AdminLocationsRoute
   '/admin/submissions': typeof AdminSubmissionsRoute
@@ -143,6 +151,7 @@ export interface FileRoutesById {
   '/gallery': typeof GalleryRoute
   '/leaderboard': typeof LeaderboardRoute
   '/login': typeof LoginRoute
+  '/notifications': typeof NotificationsRoute
   '/signup': typeof SignupRoute
   '/admin/locations': typeof AdminLocationsRoute
   '/admin/submissions': typeof AdminSubmissionsRoute
@@ -162,6 +171,7 @@ export interface FileRouteTypes {
     | '/gallery'
     | '/leaderboard'
     | '/login'
+    | '/notifications'
     | '/signup'
     | '/admin/locations'
     | '/admin/submissions'
@@ -179,6 +189,7 @@ export interface FileRouteTypes {
     | '/gallery'
     | '/leaderboard'
     | '/login'
+    | '/notifications'
     | '/signup'
     | '/admin/locations'
     | '/admin/submissions'
@@ -196,6 +207,7 @@ export interface FileRouteTypes {
     | '/gallery'
     | '/leaderboard'
     | '/login'
+    | '/notifications'
     | '/signup'
     | '/admin/locations'
     | '/admin/submissions'
@@ -214,6 +226,7 @@ export interface RootRouteChildren {
   GalleryRoute: typeof GalleryRoute
   LeaderboardRoute: typeof LeaderboardRoute
   LoginRoute: typeof LoginRoute
+  NotificationsRoute: typeof NotificationsRoute
   SignupRoute: typeof SignupRoute
   AdminLocationsRoute: typeof AdminLocationsRoute
   AdminSubmissionsRoute: typeof AdminSubmissionsRoute
@@ -267,6 +280,13 @@ declare module '@tanstack/react-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/notifications': {
+      id: '/notifications'
+      path: '/notifications'
+      fullPath: '/notifications'
+      preLoaderRoute: typeof NotificationsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/signup': {
@@ -342,6 +362,7 @@ const rootRouteChildren: RootRouteChildren = {
   GalleryRoute: GalleryRoute,
   LeaderboardRoute: LeaderboardRoute,
   LoginRoute: LoginRoute,
+  NotificationsRoute: NotificationsRoute,
   SignupRoute: SignupRoute,
   AdminLocationsRoute: AdminLocationsRoute,
   AdminSubmissionsRoute: AdminSubmissionsRoute,

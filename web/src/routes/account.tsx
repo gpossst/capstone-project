@@ -1,4 +1,7 @@
 import { Link, createFileRoute, redirect } from '@tanstack/react-router'
+import { useState } from 'react'
+import type { FormEvent } from 'react'
+import { getMyVenmoEmail, saveMyVenmoEmail } from '#/lib/account.functions'
 import { getSession } from '#/lib/auth.functions'
 import { summarizeVisitedLocations } from '#/lib/trips'
 import { getMyPoints } from '#/lib/trips.functions'
@@ -13,11 +16,12 @@ export const Route = createFileRoute('/account')({
     return { user: session.user, isAdmin: await getAdminAccess() }
   },
   loader: async () => {
-    const [submissions, points] = await Promise.all([
+    const [submissions, points, venmoEmail] = await Promise.all([
       getMySubmissions(),
       getMyPoints(),
+      getMyVenmoEmail(),
     ])
-    return { submissions, points }
+    return { submissions, points, venmoEmail }
   },
   head: () => ({ meta: [{ title: 'Your profile | Capstone' }] }),
   component: Account,
@@ -25,7 +29,7 @@ export const Route = createFileRoute('/account')({
 
 function Account() {
   const { user, isAdmin } = Route.useRouteContext()
-  const { submissions, points } = Route.useLoaderData()
+  const { submissions, points, venmoEmail } = Route.useLoaderData()
   const visitedPlaces = summarizeVisitedLocations(submissions)
   const acceptedTrips = new Set(
     submissions
@@ -45,6 +49,7 @@ function Account() {
           <dt>Email</dt>
           <dd>{user.email}</dd>
         </dl>
+        <VenmoEmailForm initialEmail={venmoEmail} />
         <p>
           <strong>{points.toLocaleString('en-US')} points earned</strong>
         </p>
@@ -155,5 +160,71 @@ function Account() {
         )}
       </section>
     </main>
+  )
+}
+
+function VenmoEmailForm({ initialEmail }: { initialEmail: string | null }) {
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (pending) return
+    const email = String(
+      new FormData(event.currentTarget).get('venmoEmail'),
+    ).trim()
+    setPending(true)
+    setError('')
+    setMessage('')
+    try {
+      await saveMyVenmoEmail({ data: email })
+      setMessage(email ? 'Venmo email saved.' : 'Venmo email removed.')
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : 'Unable to save. Please try again.',
+      )
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <form className="auth-form" onSubmit={submit} aria-busy={pending}>
+      <fieldset disabled={pending}>
+        <label>
+          Venmo email
+          <input
+            name="venmoEmail"
+            type="email"
+            autoComplete="off"
+            defaultValue={initialEmail ?? ''}
+            maxLength={254}
+            aria-describedby="venmo-email-hint"
+            onChange={() => {
+              setError('')
+              setMessage('')
+            }}
+          />
+        </label>
+        <p id="venmo-email-hint" className="auth-hint">
+          Enter the email associated with your Venmo account. Leave blank and
+          save to remove it.
+        </p>
+        {error && (
+          <p role="alert" className="auth-error">
+            {error}
+          </p>
+        )}
+        <button className="auth-button" type="submit">
+          {pending ? 'Saving…' : 'Save Venmo email'}
+        </button>
+        <p role="status" className="auth-hint">
+          {message}
+        </p>
+      </fieldset>
+    </form>
   )
 }

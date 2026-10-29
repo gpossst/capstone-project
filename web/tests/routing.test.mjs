@@ -43,6 +43,11 @@ test('inaccurate fixes, gaps, out-of-order samples and jumps cannot add miles', 
     [fix(0), fix(100, 61000)],
     [fix(0), fix(1000, 1000)],
     [fix(0, 1000), fix(100, 999)],
+    // Standing still for a minute, then a 1 km jump in 5 s.
+    [
+      ...Array.from({ length: 13 }, (_, i) => fix(0, i * 5000)),
+      fix(1000, 65000),
+    ],
   ])
     assert.equal(routeDistance(samples), 0)
 })

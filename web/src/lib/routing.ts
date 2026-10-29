@@ -35,30 +35,37 @@ export function validateRouteFix(value: unknown): RouteFix {
 // Keep the same GPS noise, gap and speed rules in the live counter and on the server.
 export function routeDistance(fixes: RouteFix[]): number {
   let previous: RouteFix | undefined
-  // Gaps are measured from the last fix, not the anchor, so slow walking
-  // that stays under the noise threshold for a while still counts.
-  let lastTimestamp = 0
+  // Gaps and speed are measured from the last fix, not the anchor, so slow
+  // walking under the noise threshold still counts and a jump after standing
+  // still is not averaged over the whole stationary period.
+  let last: RouteFix | undefined
   let distance = 0
   for (const fix of fixes) {
     if (fix.accuracy > 50) {
       previous = undefined
       continue
     }
-    const gap = (fix.timestamp - lastTimestamp) / 1000
-    lastTimestamp = fix.timestamp
-    if (previous) {
-      const seconds = (fix.timestamp - previous.timestamp) / 1000
+    const prior = last
+    last = fix
+    if (previous && prior) {
+      const seconds = (fix.timestamp - prior.timestamp) / 1000
+      if (seconds <= 0) continue
+      const step = distanceMeters(
+        prior.latitude,
+        prior.longitude,
+        fix.latitude,
+        fix.longitude,
+      )
+      if (seconds > 60 || step / seconds > 60) {
+        previous = fix
+        continue
+      }
       const meters = distanceMeters(
         previous.latitude,
         previous.longitude,
         fix.latitude,
         fix.longitude,
       )
-      if (seconds <= 0) continue
-      if (gap > 60 || meters / seconds > 60) {
-        previous = fix
-        continue
-      }
       if (meters < Math.max(5, previous.accuracy, fix.accuracy)) continue
       distance += meters
     }
