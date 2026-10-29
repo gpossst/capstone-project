@@ -103,6 +103,7 @@ type VisitedSubmission = {
   status: string
   tripId: string | null
   points: number | null
+  awardedPoints?: number | null
 }
 
 export function summarizeVisitedLocations(submissions: VisitedSubmission[]) {
@@ -116,7 +117,9 @@ export function summarizeVisitedLocations(submissions: VisitedSubmission[]) {
       points: 0,
     }
     const key = `${submission.tripId}:${submission.locationId}`
-    if (submission.tripId && !countedTrips.has(key)) {
+    if (submission.awardedPoints !== undefined) {
+      place.points = submission.awardedPoints ?? 0
+    } else if (submission.tripId && !countedTrips.has(key)) {
       place.points += submission.points ?? 0
       countedTrips.add(key)
     }

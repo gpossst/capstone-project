@@ -325,3 +325,25 @@ test('leaderboard ranks only earned points, limits to ten, and resolves ties con
     db.close()
   }
 })
+
+test('account place summaries use the shared award once for route and legacy photos', () => {
+  const result = summarizeVisitedLocations([
+    {
+      locationId: 1,
+      locationName: 'One',
+      status: 'accepted',
+      tripId: null,
+      points: 10,
+      awardedPoints: 10,
+    },
+    {
+      locationId: 1,
+      locationName: 'One',
+      status: 'accepted',
+      tripId: 'legacy',
+      points: 100,
+      awardedPoints: 10,
+    },
+  ])
+  assert.deepEqual(result, [{ id: 1, name: 'One', points: 10 }])
+})

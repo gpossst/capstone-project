@@ -1,0 +1,523 @@
+import assert from 'node:assert/strict'
+import { randomInt, randomUUID } from 'node:crypto'
+import { execFileSync } from 'node:child_process'
+import { test } from 'node:test'
+import { fromCrossJSON, toJSONAsync } from 'seroval'
+import { createDefaultSerovalPlugins } from '@tanstack/router-core/ssr/client'
+
+const origin = process.env.SUBMISSIONS_TEST_ORIGIN ?? 'http://localhost:3001'
+assert.ok(['localhost', '127.0.0.1'].includes(new URL(origin).hostname))
+const plugins = createDefaultSerovalPlugins()
+function sql(command) {
+  execFileSync(
+    'npx',
+    [
+      'wrangler',
+      'd1',
+      'execute',
+      'DB',
+      '--local',
+      '--config',
+      'tests/wrangler.jsonc',
+      '--persist-to',
+      '.wrangler/submissions-test',
+      '--command',
+      command,
+    ],
+    { cwd: new URL('..', import.meta.url), stdio: 'pipe' },
+  )
+}
+async function signup() {
+  const response = await fetch(`${origin}/api/auth/sign-up/email`, {
+    method: 'POST',
+    headers: {
+      Origin: origin,
+      'Content-Type': 'application/json',
+      'cf-connecting-ip': `198.18.${randomInt(256)}.${randomInt(1, 255)}`,
+    },
+    body: JSON.stringify({
+      name: 'Admin test',
+      email: `admin-${randomUUID()}@example.com`,
+      password: 'Testing-passphrase-123!',
+      role: 'admin',
+    }),
+  })
+  assert.equal(response.status, 200, await response.clone().text())
+  const body = await response.json()
+  assert.match(body.user.id, /^[a-zA-Z0-9-]+$/)
+  return {
+    id: body.user.id,
+    cookie: response.headers
+      .getSetCookie()
+      .map((cookie) => cookie.split(';')[0])
+      .join('; '),
+  }
+}
+async function rpc(name, cookie, data, moduleName = 'submission-review') {
+  const module = await (
+    await fetch(`${origin}/src/lib/${moduleName}.functions.ts`)
+  ).text()
+  const id = module.match(
+    new RegExp(`${name}[\\s\\S]*?createClientRpc\\("([^"\\n]+)`),
+  )?.[1]
+  assert.ok(id, `Missing RPC ${name}`)
+  const post =
+    data !== undefined &&
+    !['getPublicProfile', 'getSocialProfile'].includes(name)
+  const query =
+    !post && data !== undefined
+      ? `?payload=${encodeURIComponent(JSON.stringify(await toJSONAsync({ data }, { plugins })))}`
+      : ''
+  const response = await fetch(`${origin}/_serverFn/${id}${query}`, {
+    method: post ? 'POST' : 'GET',
+    headers: {
+      Origin: origin,
+      'x-tsr-serverFn': 'true',
+      Accept: 'application/json',
+      ...(cookie ? { Cookie: cookie } : {}),
+      ...(post && !(data instanceof FormData)
+        ? { 'Content-Type': 'application/json' }
+        : {}),
+    },
+    ...(post
+      ? {
+          body:
+            data instanceof FormData
+              ? data
+              : JSON.stringify(await toJSONAsync({ data }, { plugins })),
+        }
+      : {}),
+  })
+  return {
+    status: response.status,
+    ...fromCrossJSON(await response.json(), { plugins }),
+  }
+}
+const values = {
+  name: 'Integration location',
+  description: 'Photo target',
+  address: 'Test address',
+  type: 'landmark',
+  latitude: 37.2296,
+  longitude: -80.4139,
+  releaseDate: '2020-01-01T12:00:00Z',
+}
+
+function createLocation() {
+  const id = randomInt(1_000_000, 2_000_000_000)
+  sql(`INSERT INTO locations (id, name, latitude, longitude, release_date, created_at, updated_at)
+    VALUES (${id}, 'Review fixture', ${values.latitude}, ${values.longitude}, 0, 0, 0)`)
+  return id
+}
+
+test('admin authorization, private photos and review decisions', async () => {
+  const owner = await signup()
+  const admin = await signup()
+  assert.equal(
+    (await rpc('getMyNotifications', undefined, undefined, 'notifications'))
+      .status,
+    401,
+  )
+  assert.deepEqual(
+    (await rpc('getMyNotifications', owner.cookie, undefined, 'notifications'))
+      .result,
+    [],
+  )
+  assert.equal(
+    (await rpc('getAdminAccess', admin.cookie)).result,
+    false,
+    'signup cannot grant an admin role',
+  )
+  for (const [name, data] of [['getAdminData'], ['reviewSubmission', {}]]) {
+    assert.equal((await rpc(name, undefined, data)).status, 401, name)
+    assert.equal((await rpc(name, owner.cookie, data)).status, 403, name)
+  }
+
+  for (const [moduleName, name, data] of [
+    ['admin', 'getAdminDashboard'],
+    ['admin.locations', 'getAdminLocations'],
+    ['admin.locations', 'createAdminLocation', values],
+    ['admin.locations', 'updateAdminLocation', { ...values, id: 1 }],
+    ['admin.locations', 'deleteAdminLocation', { id: 1 }],
+  ]) {
+    assert.equal(
+      (await rpc(name, undefined, data, moduleName)).status,
+      401,
+      name,
+    )
+    assert.equal(
+      (await rpc(name, owner.cookie, data, moduleName)).status,
+      403,
+      name,
+    )
+  }
+  const anonymousPage = await fetch(`${origin}/admin/submissions`, {
+    redirect: 'manual',
+  })
+  assert.equal(anonymousPage.status, 307)
+  assert.match(anonymousPage.headers.get('location'), /login/)
+  sql(`UPDATE user SET role = 'admin' WHERE id = '${admin.id}'`)
+  assert.equal((await rpc('getAdminAccess', admin.cookie)).result, true)
+  const id = createLocation()
+  const bytes = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX1cAAAAASUVORK5CYII=',
+    'base64',
+  )
+  const upload = async () => {
+    const form = new FormData()
+    for (const [key, value] of Object.entries({
+      locationId: id,
+      latitude: values.latitude,
+      longitude: values.longitude,
+      accuracy: 5,
+    }))
+      form.set(key, String(value))
+    form.set('photo', new File([bytes], 'test.png', { type: 'image/png' }))
+    const result = await rpc('submitPhoto', owner.cookie, form, 'submissions')
+    assert.equal(result.status, 200)
+    return result.result.id
+  }
+  const submissionId = await upload()
+  const photo = `/api/submissions/${submissionId}/photo`
+  assert.equal(
+    (await fetch(`${origin}${photo}`, { headers: { Cookie: admin.cookie } }))
+      .status,
+    200,
+  )
+  const decision = {
+    id: submissionId,
+    status: 'rejected',
+    reviewNote: 'Please include the landmark.',
+  }
+  assert.equal(
+    (await rpc('reviewSubmission', admin.cookie, decision)).status,
+    200,
+  )
+  assert.ok(
+    (
+      await rpc('reviewSubmission', admin.cookie, {
+        ...decision,
+        status: 'accepted',
+      })
+    ).error,
+    'stale review cannot overwrite another decision',
+  )
+  const history = (
+    await rpc('getMySubmissions', owner.cookie, undefined, 'submissions')
+  ).result
+  assert.equal(
+    history.find((row) => row.id === submissionId).reviewNote,
+    decision.reviewNote,
+  )
+  assert.equal(
+    history.find((row) => row.id === submissionId).status,
+    'rejected',
+  )
+  const accepted = await upload()
+  assert.equal(
+    (
+      await rpc('reviewSubmission', admin.cookie, {
+        id: accepted,
+        status: 'accepted',
+        reviewNote: '',
+      })
+    ).status,
+    200,
+  )
+  const dashboard = (await rpc('getAdminData', admin.cookie)).result
+  const notifications = (
+    await rpc('getMyNotifications', owner.cookie, undefined, 'notifications')
+  ).result
+  assert.equal(
+    notifications.find((row) => row.id === submissionId).status,
+    'rejected',
+  )
+  assert.equal(
+    notifications.find((row) => row.id === submissionId).reviewNote,
+    decision.reviewNote,
+  )
+  assert.equal(
+    notifications.find((row) => row.id === accepted).status,
+    'accepted',
+  )
+  assert.deepEqual(
+    (await rpc('getMyNotifications', admin.cookie, undefined, 'notifications'))
+      .result,
+    [],
+  )
+  const notificationPage = await fetch(`${origin}/notifications`, {
+    headers: { Cookie: owner.cookie },
+  })
+  assert.equal(notificationPage.status, 200)
+  assert.match(await notificationPage.text(), /Please include the landmark/)
+  assert.equal(
+    dashboard.submissions.find((row) => row.id === accepted).status,
+    'accepted',
+  )
+  const page = await fetch(`${origin}/admin/submissions`, {
+    headers: { Cookie: admin.cookie },
+  })
+  assert.equal(page.status, 200)
+  assert.match(await page.text(), /Submission review/)
+  sql(`UPDATE user SET role = 'user' WHERE id = '${admin.id}'`)
+  assert.equal(
+    (await rpc('getAdminData', admin.cookie)).status,
+    403,
+    'revocation applies to existing session',
+  )
+  assert.equal(
+    (await fetch(`${origin}${photo}`, { headers: { Cookie: admin.cookie } }))
+      .status,
+    404,
+  )
+})
+
+test('admin-created locations integrate with route scoring, review and public photos', async () => {
+  const owner = await signup()
+  const other = await signup()
+  const admin = await signup()
+  sql(`UPDATE user SET role = 'admin' WHERE id = '${admin.id}'`)
+  const location = (
+    await rpc('createAdminLocation', admin.cookie, values, 'admin.locations')
+  ).result
+  assert.ok(location?.id)
+  assert.ok(
+    (await rpc('getLocations', undefined, undefined, 'locations')).result.some(
+      (row) => row.id === location.id,
+    ),
+  )
+  assert.equal(
+    (await rpc('startRoute', undefined, location.id, 'routing')).status,
+    401,
+  )
+  const started = (
+    await rpc('startRoute', owner.cookie, location.id, 'routing')
+  ).result
+  assert.ok(started?.id)
+  assert.ok(
+    (
+      await rpc(
+        'deleteAdminLocation',
+        admin.cookie,
+        { id: location.id },
+        'admin.locations',
+      )
+    ).error,
+    'a location with route history cannot be deleted',
+  )
+
+  assert.match(
+    (
+      await rpc(
+        'stopRoute',
+        other.cookie,
+        { id: started.id, fixes: [] },
+        'routing',
+      )
+    ).error.message,
+    /unavailable/,
+  )
+  assert.match(
+    (
+      await rpc(
+        'stopRoute',
+        owner.cookie,
+        {
+          id: started.id,
+          fixes: [{ latitude: 0, longitude: 0, accuracy: 1, timestamp: 0 }],
+        },
+        'routing',
+      )
+    ).error.message,
+    /within a route/,
+  )
+  // Advance the fixture's start without waiting for physical travel in the test.
+  const now = Date.now()
+  sql(
+    `UPDATE route_sessions SET started_at = ${now - 30000} WHERE id = '${started.id}'`,
+  )
+  const stopped = await rpc(
+    'stopRoute',
+    owner.cookie,
+    {
+      id: started.id,
+      fixes: [
+        {
+          latitude: values.latitude,
+          longitude: values.longitude,
+          accuracy: 1,
+          timestamp: now - 20000,
+        },
+        {
+          latitude: values.latitude + 0.001,
+          longitude: values.longitude,
+          accuracy: 1,
+          timestamp: now - 10000,
+        },
+      ],
+    },
+    'routing',
+  )
+  assert.ok(
+    stopped.result?.distanceMeters > 111 && stopped.result.distanceMeters < 112,
+  )
+  assert.equal(
+    (
+      await rpc(
+        'stopRoute',
+        owner.cookie,
+        { id: started.id, fixes: [] },
+        'routing',
+      )
+    ).result.distanceMeters,
+    stopped.result.distanceMeters,
+  )
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX1cAAAAASUVORK5CYII=',
+    'base64',
+  )
+  function photo(routeId) {
+    const form = new FormData()
+    for (const [key, value] of Object.entries({
+      locationId: location.id,
+      latitude: values.latitude,
+      longitude: values.longitude,
+      accuracy: 1,
+      routeId,
+    }))
+      form.set(key, String(value))
+    form.set('photo', new File([png], 'photo.png', { type: 'image/png' }))
+    return form
+  }
+  assert.match(
+    (await rpc('submitPhoto', other.cookie, photo(started.id), 'submissions'))
+      .error.message,
+    /Stop routing/,
+  )
+  const active = (await rpc('startRoute', owner.cookie, location.id, 'routing'))
+    .result
+  assert.match(
+    (await rpc('submitPhoto', owner.cookie, photo(active.id), 'submissions'))
+      .error.message,
+    /Stop routing/,
+  )
+  const submitted = await rpc(
+    'submitPhoto',
+    owner.cookie,
+    photo(started.id),
+    'submissions',
+  )
+  assert.ok(submitted.result?.id)
+  const before = (
+    await rpc('getLeaderboard', owner.cookie, undefined, 'leaderboard')
+  ).result
+  assert.equal(before.allTime.me.points, 0)
+  const reviewed = await rpc('reviewSubmission', admin.cookie, {
+    id: submitted.result.id,
+    status: 'accepted',
+    reviewNote: '',
+  })
+  assert.ok(reviewed.result?.id)
+  const after = (
+    await rpc('getLeaderboard', owner.cookie, undefined, 'leaderboard')
+  ).result
+  assert.equal(
+    after.allTime.me.points,
+    Math.floor(stopped.result.distanceMeters / 16.09344),
+  )
+
+  const score = Math.floor(stopped.result.distanceMeters / 16.09344)
+  assert.equal(
+    (await rpc('getMyPoints', owner.cookie, undefined, 'trips')).result,
+    score,
+  )
+  assert.equal(
+    (await rpc('getPublicProfile', undefined, owner.id, 'users')).result
+      ?.points,
+    score,
+  )
+  assert.equal(
+    (await rpc('getSocialProfile', undefined, owner.id, 'social')).result
+      ?.points,
+    score,
+  )
+  const account = await (
+    await fetch(`${origin}/account`, { headers: { Cookie: owner.cookie } })
+  ).text()
+  assert.ok(
+    account.replace(/<!--.*?-->/gs, '').includes(`${score} points earned`),
+  )
+  assert.equal(
+    (await fetch(`${origin}/api/gallery/${submitted.result.id}/photo`)).status,
+    200,
+  )
+  assert.ok(
+    (
+      await rpc(
+        'deleteAdminLocation',
+        admin.cookie,
+        { id: location.id },
+        'admin.locations',
+      )
+    ).error,
+  )
+  await rpc(
+    'updateAdminLocation',
+    admin.cookie,
+    { ...values, id: location.id, releaseDate: '2099-01-01T00:00:00Z' },
+    'admin.locations',
+  )
+  assert.equal(
+    (await fetch(`${origin}/api/gallery/${submitted.result.id}/photo`)).status,
+    404,
+  )
+  assert.ok(
+    !(await rpc('getLocations', undefined, undefined, 'locations')).result.some(
+      (row) => row.id === location.id,
+    ),
+  )
+  assert.ok(
+    (
+      await rpc('getAdminLocations', admin.cookie, undefined, 'admin.locations')
+    ).result.some((row) => row.id === location.id),
+  )
+  const dashboard = await (
+    await fetch(`${origin}/admin`, { headers: { Cookie: admin.cookie } })
+  ).text()
+  assert.ok(dashboard.includes('/admin/locations'))
+  assert.ok(dashboard.includes('/admin/submissions'))
+  const empty = (
+    await rpc('createAdminLocation', admin.cookie, values, 'admin.locations')
+  ).result
+  assert.equal(
+    (
+      await rpc(
+        'deleteAdminLocation',
+        admin.cookie,
+        { id: empty.id },
+        'admin.locations',
+      )
+    ).result?.id,
+    empty.id,
+  )
+
+  sql(
+    `DELETE FROM submissions WHERE location_id = ${location.id}; DELETE FROM route_sessions WHERE location_id = ${location.id}`,
+  )
+  assert.match(
+    (
+      await rpc(
+        'deleteAdminLocation',
+        admin.cookie,
+        { id: location.id },
+        'admin.locations',
+      )
+    ).error.message,
+    /could not be deleted/,
+    'the award history alone prevents deletion',
+  )
+  sql(
+    `DELETE FROM user WHERE id IN ('${owner.id}', '${other.id}', '${admin.id}')`,
+  )
+  sql(`DELETE FROM locations WHERE id = ${location.id}`)
+})

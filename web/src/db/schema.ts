@@ -15,6 +15,7 @@ export const user = sqliteTable('user', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
   email: text('email').notNull().unique(),
+  venmoEmail: text('venmo_email'),
   role: text('role', { enum: ['user', 'admin'] }).notNull().default('user'),
   emailVerified: integer('email_verified', { mode: 'boolean' })
     .notNull()
@@ -245,6 +246,7 @@ export const submissions = sqliteTable(
     latitude: real('latitude').notNull(),
     longitude: real('longitude').notNull(),
     accuracy: real('accuracy').notNull(),
+    routeDistanceMeters: real('route_distance_meters').notNull().default(0),
     photoKey: text('photo_key').notNull().unique(),
     photoType: text('photo_type', {
       enum: ['image/jpeg', 'image/png', 'image/webp'],
@@ -288,4 +290,89 @@ export const uploadRateLimits = sqliteTable('upload_rate_limits', {
     .references(() => user.id, { onDelete: 'cascade' }),
   count: integer('count').notNull(),
   windowStartedAt: timestamp('window_started_at').notNull(),
+})
+
+export const pointAwards = sqliteTable(
+  'point_awards',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    locationId: integer('location_id')
+      .notNull()
+      .references(() => locations.id, { onDelete: 'restrict' }),
+    points: integer('points').notNull(),
+    earnedAt: timestamp('earned_at').notNull(),
+    weekStart: timestamp('week_start').notNull(),
+  },
+  (table) => [
+    uniqueIndex('point_awards_user_location_idx').on(
+      table.userId,
+      table.locationId,
+    ),
+    index('point_awards_week_idx').on(table.weekStart),
+    check('point_awards_points_check', sql`${table.points} >= 0`),
+  ],
+)
+
+export const weeklyRewards = sqliteTable(
+  'weekly_rewards',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    weekStart: timestamp('week_start').notNull(),
+    points: integer('points').notNull(),
+    reward: text('reward').notNull().default('Weekly winner badge'),
+  },
+  (table) => [
+    uniqueIndex('weekly_rewards_week_user_idx').on(
+      table.weekStart,
+      table.userId,
+    ),
+  ],
+)
+
+export const friendships = sqliteTable(
+  'friendships',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    friendId: text('friend_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    requestedBy: text('requested_by')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    status: text('status', { enum: ['pending', 'accepted'] })
+      .notNull()
+      .default('pending'),
+  },
+  (table) => [
+    uniqueIndex('friendships_pair_idx').on(table.userId, table.friendId),
+    index('friendships_friend_idx').on(table.friendId),
+    check('friendships_order_check', sql`${table.userId} < ${table.friendId}`),
+    check(
+      'friendships_requester_check',
+      sql`${table.requestedBy} IN (${table.userId}, ${table.friendId})`,
+    ),
+    check(
+      'friendships_status_check',
+      sql`${table.status} IN ('pending', 'accepted')`,
+    ),
+  ],
+)
+
+export const routeSessions = sqliteTable('route_sessions', {
+  id: text('id').primaryKey(),
+  userId: text('user_id')
+    .notNull()
+    .references(() => user.id, { onDelete: 'cascade' }),
+  locationId: integer('location_id')
+    .notNull()
+    .references(() => locations.id, { onDelete: 'cascade' }),
+  startedAt: timestamp('started_at').notNull(),
+  stoppedAt: timestamp('stopped_at'),
+  distanceMeters: real('distance_meters').notNull().default(0),
 })

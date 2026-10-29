@@ -7,6 +7,8 @@ import {
     locationVisits,
     submissions,
     tripLocations,
+    pointAwards,
+    routeSessions,
 } from '#/db/schema'
 import { requireAdmin } from './auth.functions'
 
@@ -213,6 +215,16 @@ export const deleteAdminLocation = createServerFn({
                             .select({ id: submissions.id })
                             .from(submissions)
                             .where(eq(submissions.locationId, locations.id)),
+                    ),
+
+                    // Preserve scoring history and routes that are still in use.
+                    notExists(
+                        db.select({ userId: pointAwards.userId }).from(pointAwards)
+                            .where(eq(pointAwards.locationId, locations.id)),
+                    ),
+                    notExists(
+                        db.select({ id: routeSessions.id }).from(routeSessions)
+                            .where(eq(routeSessions.locationId, locations.id)),
                     ),
 
                     // Protect recorded user visits.

@@ -1,8 +1,8 @@
 import { createServerFn } from '@tanstack/react-start'
 import { env } from 'cloudflare:workers'
 import { requireSession } from './auth.functions'
+import { pointsTotalSql } from './leaderboard'
 import {
-  POINTS_TOTAL_SQL,
   getTripReward,
   recordPosition,
   validateTripPosition,
@@ -62,7 +62,7 @@ export const endTrip = createServerFn({ method: 'POST' }).handler(async () => {
 export const getMyPoints = createServerFn({ method: 'GET' }).handler(
   async () => {
     const session = await requireSession()
-    const row = await env.DB.prepare(POINTS_TOTAL_SQL)
+    const row = await env.DB.prepare(pointsTotalSql)
       .bind(session.user.id)
       .first<{ points: number }>()
     return row?.points ?? 0

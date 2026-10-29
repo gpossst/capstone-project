@@ -32,8 +32,8 @@ function PublicProfile() {
           <strong>{user.points.toLocaleString('en-US')} points earned</strong>
         </p>
         <p>
-          1 point per 0.01 mile, awarded once per trip and location after a
-          submission is accepted.
+          1 point per 0.01 mile, awarded once per location after a submission is
+          accepted.
         </p>
       </section>
     </main>
