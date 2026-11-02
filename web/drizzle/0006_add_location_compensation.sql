@@ -1,1 +1,0 @@
-ALTER TABLE `locations` ADD `compensation` text DEFAULT 'points' NOT NULL;
