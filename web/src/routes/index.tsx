@@ -1,7 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, createFileRoute, useRouter } from '@tanstack/react-router'
 import type * as Leaflet from 'leaflet'
-import { Images, LocateFixed, Trophy, X } from 'lucide-react'
+import {
+  Bell,
+  Images,
+  LayoutGrid,
+  LocateFixed,
+  Trophy,
+  Users,
+  X,
+} from 'lucide-react'
 import 'leaflet/dist/leaflet.css'
 import { getLocations } from '#/lib/locations.functions'
 import { COMPENSATION_LABELS } from '#/lib/compensation'
@@ -17,6 +25,7 @@ import {
   startTrip,
   endTrip,
   getActiveTrip,
+  getEarnedLocationIds,
   recordTripPosition,
   getSubmissionReward,
 } from '#/lib/trips.functions'
@@ -52,6 +61,8 @@ function loadLeaflet() {
 }
 type PrivatePopup = { _map?: { _panAnim?: { stop: () => void } } }
 
+const EARNED_MESSAGE = 'Points already earned at this location'
+
 function formatPoints(points: number) {
   return `${points.toLocaleString('en-US')} ${points === 1 ? 'point' : 'points'}`
 }
@@ -85,9 +96,19 @@ function Home() {
   const [tripBusy, setTripBusy] = useState(false)
   const [tripLoading, setTripLoading] = useState(true)
   const trackFix = useRef<(fix: GeolocationPosition) => void>(() => {})
+  const earnedLocations = useRef(new Set<number>())
   const userId = session?.user.id
   useEffect(() => {
     let disposed = false
+    earnedLocations.current = new Set()
+    if (userId)
+      void getEarnedLocationIds()
+        .then((ids) => {
+          if (disposed) return
+          earnedLocations.current = new Set(ids)
+          refreshEstimate.current?.()
+        })
+        .catch(() => {})
     tripRef.current = null
     setTrip(null)
     setTripLoading(Boolean(userId))
@@ -165,7 +186,11 @@ function Home() {
       tripRef.current = active
       setTrip(active)
       setPosition(fresh)
-      setEstimate(`${formatPoints(active.quote.points)} after approval`)
+      setEstimate(
+        active.quote.alreadyEarned
+          ? EARNED_MESSAGE
+          : `${formatPoints(active.quote.points)} after approval`,
+      )
       refreshEstimate.current?.()
       routeToRef.current?.(destination, fresh)
     } catch (error) {
@@ -487,6 +512,10 @@ function Home() {
       async function showEstimate(location: Location) {
         const request = ++estimateRequest
         const fix = lastFix
+        if (earnedLocations.current.has(location.id)) {
+          setEstimate(EARNED_MESSAGE)
+          return
+        }
         setEstimate('Loading points…')
         try {
           const activeTrip = tripRef.current
@@ -498,7 +527,7 @@ function Home() {
             if (quote.quoted) {
               setEstimate(
                 quote.alreadyEarned
-                  ? 'Points already earned on this trip'
+                  ? EARNED_MESSAGE
                   : `${formatPoints(quote.points)} after approval`,
               )
               return
@@ -672,7 +701,7 @@ function Home() {
         : !reward.quoted
           ? '0 points — destination was not started'
           : reward.alreadyEarned
-            ? 'Points already earned on this trip'
+            ? EARNED_MESSAGE
             : `${formatPoints(reward.points)} after approval`
 
   return (
@@ -698,16 +727,44 @@ function Home() {
         >
           <Trophy size={20} aria-hidden="true" />
         </Link>
+        <Link
+          to="/gallery"
+          search={{ page: 1 }}
+          className="map-icon-button"
+          aria-label="Browse accepted images"
+          title="Browse accepted images"
+        >
+          <LayoutGrid size={20} aria-hidden="true" />
+        </Link>
         {session && (
-          <Link
-            to="/account"
-            hash="submissions-title"
-            className="map-icon-button"
-            aria-label="View submissions"
-            title="View submissions"
-          >
-            <Images size={20} aria-hidden="true" />
-          </Link>
+          <>
+            <Link
+              to="/account"
+              hash="submissions-title"
+              className="map-icon-button"
+              aria-label="View submissions"
+              title="View submissions"
+            >
+              <Images size={20} aria-hidden="true" />
+            </Link>
+            <Link
+              to="/friends"
+              search={{ q: '' }}
+              className="map-icon-button"
+              aria-label="Friends"
+              title="Friends"
+            >
+              <Users size={20} aria-hidden="true" />
+            </Link>
+            <Link
+              to="/notifications"
+              className="map-icon-button"
+              aria-label="Notifications"
+              title="Notifications"
+            >
+              <Bell size={20} aria-hidden="true" />
+            </Link>
+          </>
         )}
         {session ? (
           <Link to="/account">{session.user.name}</Link>
@@ -821,21 +878,26 @@ function Home() {
               {session && <p role="status">{rewardText}</p>}
             </div>
             {session ? (
-              <button
-                type="button"
-                className="auth-button"
-                disabled={uploading || tripBusy}
-                onClick={() => {
-                  photoLocation.current = target
-                  photoInput.current?.click()
-                }}
-              >
-                {uploadState === 'preparing'
-                  ? 'Preparing photo…'
-                  : uploadState === 'uploading'
-                    ? 'Uploading photo…'
-                    : 'Upload a photo'}
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="auth-button"
+                  disabled={uploading || tripBusy}
+                  onClick={() => {
+                    photoLocation.current = target
+                    photoInput.current?.click()
+                  }}
+                >
+                  {uploadState === 'preparing'
+                    ? 'Preparing photo…'
+                    : uploadState === 'uploading'
+                      ? 'Uploading photo…'
+                      : 'Upload a photo'}
+                </button>
+                <p className="text-sm text-muted-foreground">
+                  Accepted photos appear in the public gallery.
+                </p>
+              </>
             ) : (
               <Link to="/login" className="upload-signin">
                 Sign in to upload a photo

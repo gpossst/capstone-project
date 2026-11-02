@@ -9,18 +9,18 @@ Admins create locations and give each a release date in the admin app. Once a lo
 ### Product and launch
 
 - [ ] Redesign the app.
-- [x] Add fixed trip quotes, gated on accepted location submissions.
-- [x] Add a top-10 points leaderboard with public profile links.
+- [x] Add fixed trip quotes, gated on accepted location submissions and awarded once per user/location.
+- [x] Add a leaderboard with weekly/all-time rankings, personal rank outside the top ten, overtake targets, and weekly winner badges.
 - [ ] Populate locations and their release dates, and test the release schedule.
 
 ### Admin functionality
 
-- [x] Admin role: Better Auth `admin` plugin (adds `role`, banning, impersonation) or a plain `role` column on `user`. Add a `requireAdmin()` helper next to `requireSession()` and call it in every admin server function.
-- [x] Decide on shape: `/admin/*` routes in this app (simplest, shares auth and D1) or a separate Worker bound to the same D1 database.
-- [x] Bootstrap the first admin (one-off SQL or script), since nobody can grant the role through the UI initially.
-- [x] Locations CRUD: create (pick the point on a map), edit, delete, set name/description/address/type and release date. List unreleased locations too. This replaces seeding with `seeds/blacksburg.sql`.
+- [x] Admin role: plain `role` column on `user`, defaulting to `user`. Every admin server operation checks the current database role.
+- [x] Submission review at `/admin/submissions`, sharing authentication and D1. The admin dashboard links to locations and submission review.
+- [x] Document a one-off SQL bootstrap for the first admin below.
+- [x] Location CRUD and map picker at `/admin/locations`, integrated from `main`.
 - [ ] Decide each location's submission radius (one global value, or a `radius_meters` column per location).
-- [ ] Submission review: list submissions by location or status, view the upload, accept or reject with a note.
+- [x] Submission review: filter by location or status, view private photos, and accept or reject pending submissions with an optional note.
 - [ ] Users: list, search, change role, ban/delete.
 
 ### Submissions (completed)
@@ -34,7 +34,7 @@ Admins create locations and give each a release date in the admin app. Once a lo
 - [x] Show users their own photos, submission statuses, and review notes on `/account`.
 - [x] Test authentication, proximity, unreleased markers, private photo access, image optimization, and rate limiting.
 
-All user submission tasks are complete. Admin review remains part of the admin functionality TODO above.
+User submissions and admin review are implemented.
 
 ### Location visits (cleaned up)
 
@@ -48,7 +48,7 @@ All user submission tasks are complete. Admin review remains part of the admin f
 - [ ] Drop the starter `todos` table.
 - [ ] Render TanStack devtools only in development (`__root.tsx` renders them unconditionally).
 - [ ] Email verification and password reset (needs an email provider).
-- [ ] Tests: admin authorization (non-admins get 401/403 from every admin server function).
+- [x] Tests: admin authorization (anonymous/non-admin requests get 401/403 from every admin data or mutation function), private photo access, review conflicts, and role revocation.
 
 ## Local setup
 
@@ -150,7 +150,7 @@ those changes are integrated. No separate notification seed is needed.
 
 The map's **Use my location** control starts a high-accuracy location watcher. Within 100 feet of a released marker, the user sees **Upload a photo** (or a sign-in link). If multiple markers qualify, the user chooses the marker. Uploading requests a fresh GPS fix and the server checks the distance again. The browser accepts JPEG, PNG, and WebP photos up to 20 MiB, resizes the longest side to at most 2,048 pixels without upscaling, and compresses at quality 0.82 to WebP (JPEG fallback when WebP encoding is unavailable). Already-small originals are kept when re-encoding would increase their size. The server still validates photo signatures and enforces a 10 MiB upload limit. Optimization runs before requesting the fresh GPS fix. Direct API uploads retain the existing JPEG/PNG/WebP support; browser optimization is not a server-side enforcement rule. Each upload starts as `pending`. Locations with any pending or accepted submission by the current user are hidden from their map. Rejected submissions remain in history and allow the marker to return, provided no pending or accepted submission remains. Multiple rejected submissions for the same user and location are allowed. The account page shows the owner's photos, marker names, dates, statuses (`pending`, `accepted`, `rejected`), and any review note.
 
-The `submissions` table references the authenticated user and the marker (`locations`). It records the private object key, photo type, submitted coordinates/accuracy, status, review note, and timestamps. Photo requests require an active session and ownership; the bucket should remain private. Browser coordinates can be spoofed: proximity is a deterrent, and admin review is still the evidence check. Status review tooling is not included in this feature.
+The `submissions` table references the authenticated user and the marker (`locations`). It records the private object key, photo type, submitted coordinates/accuracy, status, review note, and timestamps. Photo requests require an active session and ownership or a current admin role; the bucket should remain private. Browser coordinates can be spoofed: proximity is a deterrent, and admin review is still the evidence check. Admins review pending submissions at `/admin/submissions`.
 
 Before running against the configured remote database or deploying:
 
@@ -183,7 +183,7 @@ Integration checks exercise authentication, invalid/out-of-range uploads, unrele
 
 Uploads require a valid server-side login session before input validation or storage access. Each user gets five upload attempts in a ten-minute window, starting with their first attempt; failed attempts count. A separate D1 `upload_rate_limits` table reserves each attempt with an atomic upsert, so parallel requests and separate Workers share the limit. Rejected requests return HTTP 429 with a message showing how long to wait. Rejections do not extend the window, and Better Auth counter cleanup cannot reset upload limits. Apply the included database migration before deploying this change.
 
-## Trip points
+## Admin dashboard
 
 Sign in and select **Start trip** before traveling. Keep the map open with location
 access enabled. An unfinished trip resumes automatically after a reload.
@@ -201,32 +201,70 @@ photo retries. Recorded mileage is informational and never increases the award.
 While a trip is active, **Cancel trip** stays available and the start button is
 hidden. Cancel the current trip before starting a trip to another location.
 
-Points appear on `/account` only after an accepted submission by that user for
-that exact trip and location. Pending and rejected submissions earn zero, and
-repeated accepted photos do not multiply points. Changing a review status updates
-the total immediately. Unquoted destinations earn zero; existing saved awards
-are preserved. Trips already in progress without a saved quote must be canceled
+Points appear on `/account` only after an accepted submission. Each user earns
+points once per location, ever: the first accepted submission sets the award,
+including a zero award for an unquoted destination, and later trips to that
+location earn nothing. Pending and rejected submissions earn zero. Trips already in progress without a saved quote must be canceled
 and restarted to lock one. Canceling a trip keeps earned and pending awards.
 
 Each location has a compensation type (points only, money + points, or keychain +
 points), set in the admin form and shown with its quote in the map popup.
-Apply migrations `0006_add_location_compensation.sql` and
-`0007_trip_start_accuracy.sql` before running this feature.
+Apply migration `0010_trip_destinations.sql` before running this feature.
 
-Apply migration `0004_public_sleeper.sql` before running this feature. GPS data can
-be spoofed, as with existing photo proximity checks; review remains the evidence
-check. The existing admin review TODO still applies. No remote migration is run
-by the tests below.
+Apply all migrations before using `/admin`. Accounts default to `user`; public sign-up cannot grant admin access. After the first administrator signs up, promote that account using an exact email match in D1:
 
-```sh
-npm run test:trips
+```sql
+UPDATE user SET role = 'admin' WHERE email = 'your-admin@example.com';
 ```
 
-## Leaderboard and public profiles
+Run the SQL against the intended database using Wrangler D1 execute (use `--local` for local development, or `--remote` for production). To revoke access, set `role = 'user'`. Authorization reads the current D1 role on every admin operation and private photo request, so existing sessions lose access immediately. The account page links administrators to `/admin`, which links to both location management and submission review. No user/role management UI is included.
 
-`/leaderboard` shows up to ten users ordered by earned points, highest first.
-Ties sort by name (case insensitive), then user ID. Users without earned points
-have a zero total. Each row opens `/users/$userId`, a public profile containing
-only the user's name and current points. Emails, photos, submission history,
-and review notes remain on the private `/account` page. Both public views use
-the same accepted-trip points calculation as the account page.
+The dashboard defaults to pending submissions and filters by status and location. Administrators can open the full private photo and accept or reject with an optional note visible on the submitter's account page. Only pending submissions can be reviewed; a competing review cannot overwrite a saved decision. Existing map behavior uses the decision automatically: pending/accepted photos hide the marker for that user, while rejected photos permit another attempt.
+
+Location management at `/admin/locations` comes from the merged admin dashboard. The submission-review location list contains only IDs and names for filtering; location editing and deletion remain in the location-management page. Deletion also preserves point awards and route sessions.
+
+Admin tests use the same isolated local test server as submission integration checks:
+
+```sh
+npm run test:admin
+npm run db:setup:test
+npm run dev:test
+# In another terminal:
+npm run test:admin:integration
+```
+
+These integration checks create test accounts, promote/demote a test administrator, and leave test locations and submissions in isolated local storage. They never change remote D1 or production R2.
+
+## Friends and public profiles
+
+`/friends` lets signed-in users find people by name, send or cancel requests, accept or decline incoming requests, and remove friends. Friendships require acceptance; only their participants can change them. The ranking includes the current user and accepted friends, ordered by total awarded points with shared ranks for ties.
+
+Public profiles at `/profiles/:userId` show name, total awarded points, a count of distinct released places with accepted submissions, and those places. Signed-in visitors can compare shared places and places visited by only one person. Emails, submission photos, review notes, and coordinates are not included. Pending/rejected submissions and unreleased places do not appear in visit counts or comparisons. Public leaderboard names link to profiles.
+
+Apply the checked-in migrations before using these pages. Run `npm run test:social` for request authorization, schema constraints, visit counting, comparisons, and tied rankings.
+
+## Leaderboard and weekly rewards
+
+`/leaderboard` is public and linked from the map and account page. It shows the top ten, plus the signed-in user's rank even outside that list, and the points needed to strictly exceed the nearest opponent's score (including ties). It also translates that gap into miles of approved route distance. Equal scores share a rank; user IDs provide stable display ordering only.
+
+**Scoring is 1 point per completed 0.01 mile of a trip's fixed straight-line quote** (100 points per mile, rounded down per accepted location). Weeks reset Monday at 00:00 UTC; weekly winners receive a permanent badge. Only accepted submissions score. A database trigger records the award atomically with admin approval; a unique user/location index prevents duplicate points. New approvals count in the approval week, including photos submitted earlier. Historical fixed-point awards and weekly badges are preserved; their mileage cannot be reconstructed. The current map uses stopped routes for scoring. Legacy trip uploads remain supported and use their saved trip-location points; uploads without either mileage source earn zero points. Zero-point acceptances reserve the location against repeat scoring and cannot win a weekly badge.
+
+Weekly rankings use date windows; resets never erase lifetime points. The leaderboard refreshes at the weekly boundary while open. On the first leaderboard request after a week ends, completed scored weeks are finalized, with every tied first-place player receiving a persistent badge. Missed weeks are caught up, empty weeks have no winners, and repeat/concurrent requests cannot duplicate rewards. Badges do not add leaderboard points. Latest winners and the current user's reward history appear on the leaderboard. Reward delivery is an in-app badge; there is no external prize fulfillment or scheduled job.
+
+Apply all included D1 migrations before using the leaderboard. Point/reward tables are in `0006_large_rogue.sql`; the legacy backfill is in `0007_leaderboard_scoring.sql`. `0008_mileage_scoring.sql` adds route sessions, snapshots distance on submissions, and replaces the approval trigger with mileage scoring. `0010_trip_destinations.sql` adds location compensation and each trip's destination and start accuracy. Remote migrations and deployment have not been run as part of this change.
+
+```sh
+npm run test:leaderboard
+```
+
+The backfill preserves existing accepted trip totals in the common point ledger. The account, both public-profile URLs, leaderboard, and friend rankings read that same ledger. New awards retain the once-per-user/location rule.
+
+Tests cover personal rank below tenth place, overtake gaps, ties, zero-point players, exact UTC rollover, all-time preservation, reward catch-up/idempotency, duplicate review protection, and migration backfill.
+
+## Accepted image gallery
+
+`/gallery` is public and linked from the map and account page. It shows accepted submissions at released locations, newest first, in pages of 24. Each image shows its location and submission date; opening it provides a full-size, shareable photo URL. Pending/rejected submissions, unreleased locations, uploader details, review notes, and submitted coordinates are excluded from gallery data. The upload form tells contributors that accepted photos become public.
+
+The R2 bucket stays private. `/api/gallery/:id/photo` checks approval and location release on every request and returns `404` for unavailable photos. Responses use `no-store` so later status or release changes take effect on subsequent requests. Existing `/api/submissions/:id/photo` access remains restricted to owners and administrators. No gallery migration or public bucket configuration is required.
+
+`npm run test:submissions:integration` covers anonymous gallery/photo access, private pending/rejected images, unreleased locations, approval changes, missing photos, invalid pagination, and the rendered gallery page using the isolated local test setup above.

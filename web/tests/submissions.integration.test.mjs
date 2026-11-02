@@ -288,9 +288,10 @@ test('failed upload attempts also exhaust the limit', async () => {
 })
 
 // Review tooling is separate; update only the isolated local test database.
-function reviewSubmission(id, status) {
+function reviewSubmission(id, status, locationId) {
   assert.match(id, /^[a-f0-9-]{36}$/)
   assert.ok(['accepted', 'rejected'].includes(status))
+  assert.ok(locationId === undefined || Number.isSafeInteger(locationId))
   execFileSync(
     'npx',
     [
@@ -304,7 +305,7 @@ function reviewSubmission(id, status) {
       '--persist-to',
       '.wrangler/submissions-test',
       '--command',
-      `UPDATE submissions SET status = '${status}' WHERE id = '${id}'`,
+      `UPDATE submissions SET status = '${status}'${locationId === undefined ? '' : `, location_id = ${locationId}`} WHERE id = '${id}'`,
     ],
     { cwd: new URL('..', import.meta.url), stdio: 'pipe' },
   )
@@ -532,4 +533,70 @@ test('the starting quote survives a detour and is awarded only after acceptance'
   const leaderboardPage = await (await fetch(`${origin}/leaderboard`)).text()
   assert.ok(leaderboardPage.includes('Location is required'))
   assert.equal((await fetch(`${origin}/users/missing-user`)).status, 404)
+})
+
+test('public gallery serves only accepted photos and removes access after rejection', async () => {
+  const location = await releasedLocation()
+  const cookie = await signup()
+  const upload = await serverFunction(
+    'submitPhoto',
+    cookie,
+    uploadForm(location),
+  )
+  const id = upload.result.id
+  const photoUrl = `${origin}/api/gallery/${id}/photo`
+  const gallery = async () => {
+    const response = await serverFunction(
+      'getAcceptedImages',
+      undefined,
+      1,
+      'gallery',
+      'GET',
+    )
+    assert.equal(response.status, 200)
+    assert.ok(response.result, JSON.stringify(response))
+    return response.result
+  }
+  assert.equal((await fetch(photoUrl)).status, 404)
+  assert.ok(!(await gallery()).images.some((image) => image.id === id))
+  reviewSubmission(id, 'accepted')
+  const images = (await gallery()).images
+  const image = images.find((row) => row.id === id)
+  assert.ok(image)
+  assert.deepEqual(Object.keys(image).sort(), [
+    'createdAt',
+    'id',
+    'locationName',
+  ])
+  const photo = await fetch(photoUrl)
+  assert.equal(photo.status, 200)
+  assert.equal(photo.headers.get('cache-control'), 'no-store')
+  assert.equal(photo.headers.get('content-type'), 'image/png')
+  assert.deepEqual(Buffer.from(await photo.arrayBuffer()), photoBytes)
+  const page = await fetch(`${origin}/gallery`)
+  assert.equal(page.status, 200)
+  assert.ok((await page.text()).includes('Location is required'))
+  reviewSubmission(id, 'accepted', 100001)
+  assert.equal((await fetch(photoUrl)).status, 404)
+  assert.ok(!(await gallery()).images.some((row) => row.id === id))
+  reviewSubmission(id, 'rejected', location.id)
+  assert.equal((await fetch(photoUrl)).status, 404)
+  assert.ok(!(await gallery()).images.some((row) => row.id === id))
+  assert.equal((await fetch(`${origin}/api/gallery/missing/photo`)).status, 404)
+  const emptyPage = await serverFunction(
+    'getAcceptedImages',
+    undefined,
+    1000000,
+    'gallery',
+    'GET',
+  )
+  assert.deepEqual(emptyPage.result, { images: [], hasNextPage: false })
+  const invalid = await serverFunction(
+    'getAcceptedImages',
+    undefined,
+    -1,
+    'gallery',
+    'GET',
+  )
+  assert.ok(invalid.error)
 })

@@ -80,6 +80,7 @@ type UploadInput = {
   longitude: number
   accuracy: number
   photo: File
+  routeId: string | null
 }
 
 export function validateUpload(value: unknown): UploadInput {
@@ -102,6 +103,15 @@ export function validateUpload(value: unknown): UploadInput {
   const longitude = numberField('longitude')
   const accuracy = numberField('accuracy')
   const photo = value.get('photo')
+  const routeId = value.get('routeId')
+  if (
+    routeId !== null &&
+    (typeof routeId !== 'string' || !routeId || routeId.length > 100)
+  ) {
+    throw new Error('Invalid route.')
+  }
+  if (tripId && routeId)
+    throw new Error('Choose one mileage source per submission.')
   if (!Number.isSafeInteger(locationId) || locationId <= 0) {
     throw new Error('Invalid location.')
   }
@@ -120,5 +130,5 @@ export function validateUpload(value: unknown): UploadInput {
   }
   if (!isAllowedPhotoType(photo.type))
     throw new Error('Unsupported photo type.')
-  return { locationId, tripId, latitude, longitude, accuracy, photo }
+  return { locationId, tripId, latitude, longitude, accuracy, photo, routeId }
 }

@@ -1,0 +1,1 @@
+ALTER TABLE `user` ADD `venmo_email` text;

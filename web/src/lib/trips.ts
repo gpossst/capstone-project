@@ -120,8 +120,8 @@ export const SUBMISSION_REWARD_SQL = `
   SELECT COALESCE(tl.distance_meters, 0) AS distance_meters,
     COALESCE(tl.points, 0) AS points,
     tl.trip_id IS NOT NULL AS quoted,
-    EXISTS(SELECT 1 FROM submissions WHERE trip_id = ?1 AND user_id = ?2
-      AND location_id = ?3 AND status = 'accepted') AS already_earned
+    EXISTS(SELECT 1 FROM point_awards WHERE user_id = ?2 AND location_id = ?3)
+      AS already_earned
   FROM trips t LEFT JOIN trip_locations tl ON tl.trip_id = t.id AND tl.location_id = ?3
   WHERE t.id = ?1 AND t.user_id = ?2`
 
@@ -155,6 +155,7 @@ type VisitedSubmission = {
   status: string
   tripId: string | null
   points: number | null
+  awardedPoints?: number | null
 }
 
 export function summarizeVisitedLocations(submissions: VisitedSubmission[]) {
@@ -168,7 +169,9 @@ export function summarizeVisitedLocations(submissions: VisitedSubmission[]) {
       points: 0,
     }
     const key = `${submission.tripId}:${submission.locationId}`
-    if (submission.tripId && !countedTrips.has(key)) {
+    if (submission.awardedPoints !== undefined) {
+      place.points = submission.awardedPoints ?? 0
+    } else if (submission.tripId && !countedTrips.has(key)) {
       place.points += submission.points ?? 0
       countedTrips.add(key)
     }

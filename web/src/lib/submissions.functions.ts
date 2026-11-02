@@ -4,9 +4,15 @@ import {
   setResponseStatus,
 } from '@tanstack/react-start/server'
 import { env } from 'cloudflare:workers'
-import { and, desc, eq, lte } from 'drizzle-orm'
+import { and, desc, eq, lte, sql } from 'drizzle-orm'
 import { getDb } from '#/db'
-import { locations, submissions, tripLocations } from '#/db/schema'
+import {
+  locations,
+  pointAwards,
+  routeSessions,
+  submissions,
+  tripLocations,
+} from '#/db/schema'
 import { requireSession } from './auth.functions'
 import { recordPosition, getTripReward, validateTripPosition } from './trips'
 import { reserveUploadAttempt } from './upload-rate-limit'
@@ -71,6 +77,23 @@ export const submitPhoto = createServerFn({ method: 'POST' })
     ) {
       throw new Error('Move within 100 feet of this marker and try again.')
     }
+    let routeDistanceMeters = 0
+    if (form.routeId) {
+      const route = await db
+        .select()
+        .from(routeSessions)
+        .where(
+          and(
+            eq(routeSessions.id, form.routeId),
+            eq(routeSessions.userId, context.uploadUserId),
+            eq(routeSessions.locationId, form.locationId),
+          ),
+        )
+        .get()
+      if (!route?.stoppedAt)
+        throw new Error('Stop routing to this location before uploading.')
+      routeDistanceMeters = route.distanceMeters
+    }
     const bytes = new Uint8Array(await form.photo.arrayBuffer())
     if (!hasValidPhotoSignature(bytes, form.photo.type as AllowedPhotoType)) {
       throw new Error('Photo content does not match its type.')
@@ -100,6 +123,7 @@ export const submitPhoto = createServerFn({ method: 'POST' })
         latitude: form.latitude,
         longitude: form.longitude,
         accuracy: form.accuracy,
+        routeDistanceMeters,
         photoKey: key,
         photoType: form.photo.type as AllowedPhotoType,
       })
@@ -115,8 +139,27 @@ export const submitPhoto = createServerFn({ method: 'POST' })
           form.tripId,
           form.locationId,
         )
-      : { points: 0, distanceMeters: 0, alreadyEarned: false }
-    return { id, status: 'pending' as const, ...reward }
+      : {
+          points: Math.floor(routeDistanceMeters / 16.09344),
+          distanceMeters: routeDistanceMeters,
+          alreadyEarned: false,
+        }
+    const existingAward = await db
+      .select({ points: pointAwards.points })
+      .from(pointAwards)
+      .where(
+        and(
+          eq(pointAwards.userId, context.uploadUserId),
+          eq(pointAwards.locationId, form.locationId),
+        ),
+      )
+      .get()
+    return {
+      id,
+      status: 'pending' as const,
+      ...reward,
+      ...(existingAward ? { points: 0, alreadyEarned: true } : {}),
+    }
   })
 
 export const getMySubmissions = createServerFn({ method: 'GET' }).handler(
@@ -127,7 +170,8 @@ export const getMySubmissions = createServerFn({ method: 'GET' }).handler(
         id: submissions.id,
         locationId: submissions.locationId,
         tripId: submissions.tripId,
-        points: tripLocations.points,
+        points: sql<number>`coalesce(${tripLocations.points}, cast(${submissions.routeDistanceMeters} / 16.09344 as integer))`,
+        awardedPoints: pointAwards.points,
         distanceMeters: tripLocations.distanceMeters,
         locationName: locations.name,
         status: submissions.status,
@@ -141,6 +185,13 @@ export const getMySubmissions = createServerFn({ method: 'GET' }).handler(
         and(
           eq(submissions.tripId, tripLocations.tripId),
           eq(submissions.locationId, tripLocations.locationId),
+        ),
+      )
+      .leftJoin(
+        pointAwards,
+        and(
+          eq(pointAwards.userId, submissions.userId),
+          eq(pointAwards.locationId, submissions.locationId),
         ),
       )
       .where(eq(submissions.userId, session.user.id))

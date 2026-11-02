@@ -256,7 +256,8 @@ test('starting quotes are immutable through detours, retries, uploads, and revie
     assert.equal(db.prepare(POINTS_TOTAL_SQL).get('owner').points, 0)
     db.exec("UPDATE submissions SET status = 'rejected'")
     assert.equal((await getTripReward(d1, 'owner', 'trip', 1)).points, 69)
-    submission(db, 'accepted', 'trip', 1, 'accepted')
+    submission(db, 'accepted', 'trip')
+    db.exec("UPDATE submissions SET status = 'accepted' WHERE id = 'accepted'")
     submission(db, 'duplicate', 'trip', 1, 'accepted')
     assert.equal(db.prepare(POINTS_TOTAL_SQL).get('owner').points, 69)
     assert.equal((await getTripReward(d1, 'owner', 'trip', 1)).points, 0)
@@ -285,6 +286,41 @@ test('starting quotes are immutable through detours, retries, uploads, and revie
       quoteTripDestination(d1, 'owner', 'trip', { ...origin, locationId: 2 }),
       /unavailable/,
     )
+  } finally {
+    db.close()
+  }
+})
+
+test('a location pays once ever, even on a later trip with a larger quote', async () => {
+  const db = database()
+  const d1 = {
+    prepare: (sql) => ({
+      bind: (...args) => ({
+        first: async () => db.prepare(sql).get(...args) ?? null,
+        run: async () => db.prepare(sql).run(...args),
+      }),
+    }),
+  }
+  const start = { latitude: 0, longitude: 0.01, accuracy: 10, locationId: 1 }
+  const awarded = () =>
+    db.prepare('SELECT SUM(points) AS points FROM point_awards').get().points
+  try {
+    await quoteTripDestination(d1, 'owner', 'trip', start)
+    submission(db, 'first', 'trip')
+    db.exec("UPDATE submissions SET status = 'accepted' WHERE id = 'first'")
+    assert.equal(awarded(), 69)
+    db.exec(`UPDATE trips SET ended_at = 1;
+      INSERT INTO trips (id, user_id, latitude, longitude, created_at)
+      VALUES ('later', 'owner', 0, 0, 1)`)
+    const later = await quoteTripDestination(d1, 'owner', 'later', {
+      ...start,
+      longitude: 0.02,
+    })
+    assert.equal(later.alreadyEarned, true)
+    assert.equal(later.points, 0)
+    submission(db, 'second', 'later')
+    db.exec("UPDATE submissions SET status = 'accepted' WHERE id = 'second'")
+    assert.equal(awarded(), 69)
   } finally {
     db.close()
   }
@@ -490,4 +526,26 @@ test('trip starts require a valid destination and ignore client-supplied point a
     validateTripStart({ ...position, locationId: 1, points: 99999 }),
     { ...position, locationId: 1 },
   )
+})
+
+test('account place summaries use the shared award once for route and legacy photos', () => {
+  const result = summarizeVisitedLocations([
+    {
+      locationId: 1,
+      locationName: 'One',
+      status: 'accepted',
+      tripId: null,
+      points: 10,
+      awardedPoints: 10,
+    },
+    {
+      locationId: 1,
+      locationName: 'One',
+      status: 'accepted',
+      tripId: 'legacy',
+      points: 100,
+      awardedPoints: 10,
+    },
+  ])
+  assert.deepEqual(result, [{ id: 1, name: 'One', points: 10 }])
 })

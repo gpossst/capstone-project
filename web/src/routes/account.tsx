@@ -1,35 +1,40 @@
 import { Link, createFileRoute, redirect } from '@tanstack/react-router'
+import { useState } from 'react'
+import type { FormEvent } from 'react'
+import { getMyVenmoEmail, saveMyVenmoEmail } from '#/lib/account.functions'
 import { getSession } from '#/lib/auth.functions'
 import { summarizeVisitedLocations } from '#/lib/trips'
 import { getMyPoints } from '#/lib/trips.functions'
 import { getMySubmissions } from '#/lib/submissions.functions'
+import { getAdminAccess } from '#/lib/submission-review.functions'
 import BetterAuthHeader from '#/integrations/better-auth/header-user'
 
 export const Route = createFileRoute('/account')({
   beforeLoad: async () => {
     const session = await getSession()
     if (!session) throw redirect({ to: '/login' })
-    return { user: session.user }
+    return { user: session.user, isAdmin: await getAdminAccess() }
   },
   loader: async () => {
-    const [submissions, points] = await Promise.all([
+    const [submissions, points, venmoEmail] = await Promise.all([
       getMySubmissions(),
       getMyPoints(),
+      getMyVenmoEmail(),
     ])
-    return { submissions, points }
+    return { submissions, points, venmoEmail }
   },
   head: () => ({ meta: [{ title: 'Your profile | Capstone' }] }),
   component: Account,
 })
 
 function Account() {
-  const { user } = Route.useRouteContext()
-  const { submissions, points } = Route.useLoaderData()
+  const { user, isAdmin } = Route.useRouteContext()
+  const { submissions, points, venmoEmail } = Route.useLoaderData()
   const visitedPlaces = summarizeVisitedLocations(submissions)
   const acceptedTrips = new Set(
     submissions
       .filter((submission) => submission.status === 'accepted')
-      .map((submission) => `${submission.tripId}:${submission.locationId}`),
+      .map((submission) => submission.locationId),
   )
   return (
     <main className="auth-page account-page">
@@ -44,15 +49,29 @@ function Account() {
           <dt>Email</dt>
           <dd>{user.email}</dd>
         </dl>
+        <VenmoEmailForm initialEmail={venmoEmail} />
         <p>
           <strong>{points.toLocaleString('en-US')} points earned</strong>
         </p>
         <p>
-          Points are fixed when you start a destination: 1 point per 0.01 mile
-          of straight-line distance. Awarded once per trip and location after a
-          submission is accepted.
+          1 point per 0.01 mile of straight-line distance, fixed when you start
+          a destination. Awarded once per location after a submission is
+          accepted.
         </p>
+        {isAdmin && (
+          <p>
+            <Link to="/admin">Admin dashboard</Link>
+          </p>
+        )}
         <BetterAuthHeader showAccountLink={false} />
+        <p>
+          <Link to="/leaderboard">Your rank and weekly rewards</Link>
+        </p>
+        <p>
+          <Link to="/gallery" search={{ page: 1 }}>
+            Browse accepted images
+          </Link>
+        </p>
       </section>
       <section className="account-submissions" aria-labelledby="visited-title">
         <h2 id="visited-title" className="display-title">
@@ -128,15 +147,11 @@ function Account() {
                   <p>
                     {submission.status === 'rejected'
                       ? '0 points · photo not accepted'
-                      : !submission.tripId
-                        ? '0 points · no saved trip quote'
-                        : submission.status === 'accepted'
-                          ? `${(submission.points ?? 0).toLocaleString('en-US')} points for this trip and place`
-                          : acceptedTrips.has(
-                                `${submission.tripId}:${submission.locationId}`,
-                              )
-                            ? '0 additional points · already earned for this trip and place'
-                            : `${(submission.points ?? 0).toLocaleString('en-US')} points awaiting approval`}
+                      : submission.status === 'accepted'
+                        ? `${(submission.awardedPoints ?? 0).toLocaleString('en-US')} points earned for this place`
+                        : acceptedTrips.has(submission.locationId)
+                          ? '0 additional points · already earned for this place'
+                          : `${submission.points.toLocaleString('en-US')} points awaiting approval`}
                   </p>
                   {submission.reviewNote && <p>{submission.reviewNote}</p>}
                 </div>
@@ -146,5 +161,71 @@ function Account() {
         )}
       </section>
     </main>
+  )
+}
+
+function VenmoEmailForm({ initialEmail }: { initialEmail: string | null }) {
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (pending) return
+    const email = String(
+      new FormData(event.currentTarget).get('venmoEmail'),
+    ).trim()
+    setPending(true)
+    setError('')
+    setMessage('')
+    try {
+      await saveMyVenmoEmail({ data: email })
+      setMessage(email ? 'Venmo email saved.' : 'Venmo email removed.')
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : 'Unable to save. Please try again.',
+      )
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <form className="auth-form" onSubmit={submit} aria-busy={pending}>
+      <fieldset disabled={pending}>
+        <label>
+          Venmo email
+          <input
+            name="venmoEmail"
+            type="email"
+            autoComplete="off"
+            defaultValue={initialEmail ?? ''}
+            maxLength={254}
+            aria-describedby="venmo-email-hint"
+            onChange={() => {
+              setError('')
+              setMessage('')
+            }}
+          />
+        </label>
+        <p id="venmo-email-hint" className="auth-hint">
+          Enter the email associated with your Venmo account. Leave blank and
+          save to remove it.
+        </p>
+        {error && (
+          <p role="alert" className="auth-error">
+            {error}
+          </p>
+        )}
+        <button className="auth-button" type="submit">
+          {pending ? 'Saving…' : 'Save Venmo email'}
+        </button>
+        <p role="status" className="auth-hint">
+          {message}
+        </p>
+      </fieldset>
+    </form>
   )
 }

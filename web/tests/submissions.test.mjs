@@ -67,6 +67,11 @@ test('upload validation rejects missing fields, invalid IDs, empty and oversized
     return data
   }
   assert.equal(validateUpload(form()).locationId, 1)
+  const mixedMileage = form()
+  mixedMileage.set('tripId', '12345678-1234-1234-1234-123456789abc')
+  mixedMileage.set('routeId', 'route')
+  assert.throws(() => validateUpload(mixedMileage), /one mileage source/)
+
   for (const field of ['latitude', 'longitude', 'accuracy', 'locationId']) {
     const missing = form()
     missing.delete(field)
