@@ -15,7 +15,9 @@ export const user = sqliteTable('user', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
   email: text('email').notNull().unique(),
-  role: text('role', { enum: ['user', 'admin'] }).notNull().default('user'),
+  role: text('role', { enum: ['user', 'admin'] })
+    .notNull()
+    .default('user'),
   emailVerified: integer('email_verified', { mode: 'boolean' })
     .notNull()
     .default(false),
@@ -124,6 +126,11 @@ export const locations = sqliteTable(
     longitude: real('longitude').notNull(),
     address: text('address'),
     type: text('type').notNull().default('location'),
+    compensation: text('compensation', {
+      enum: ['points', 'money', 'keychain'],
+    })
+      .notNull()
+      .default('points'),
     releaseDate: timestamp('release_date').notNull(),
     createdAt: timestamp('created_at')
       .notNull()
@@ -186,6 +193,10 @@ export const trips = sqliteTable(
     latitude: real('latitude').notNull(),
     longitude: real('longitude').notNull(),
     distanceMeters: real('distance_meters').notNull().default(0),
+    destinationId: integer('destination_id').references(() => locations.id, {
+      onDelete: 'set null',
+    }),
+    accuracy: real('accuracy').notNull().default(100),
     version: integer('version').notNull().default(0),
     endedAt: timestamp('ended_at'),
     createdAt: timestamp('created_at')

@@ -9,7 +9,7 @@ Admins create locations and give each a release date in the admin app. Once a lo
 ### Product and launch
 
 - [ ] Redesign the app.
-- [x] Add trip mileage points, gated on accepted location submissions.
+- [x] Add fixed trip quotes, gated on accepted location submissions.
 - [x] Add a top-10 points leaderboard with public profile links.
 - [ ] Populate locations and their release dates, and test the release schedule.
 
@@ -120,6 +120,34 @@ References: [Better Auth TanStack integration](https://better-auth.com/docs/inte
 
 ## Location photo submissions
 
+### Demo submission data
+
+After signing up and seeding the sample locations, populate an existing account:
+
+```sh
+# Current dev setup: remote D1, local R2 (keep the dev server running).
+npm run db:seed:submissions -- you@example.com --remote
+# Local D1 and local R2:
+npm run db:seed:submissions -- you@example.com
+```
+
+Refresh `/account` to see six demo submissions: two pending, two accepted,
+and two rejected with review notes and labeled placeholder images.
+Completed demo trips award 232 accepted points and show 225 points awaiting
+approval. Pending/accepted locations disappear from that user's map; rejected
+locations remain available for another attempt. No active trip is created.
+Public points and leaderboard positions include these dummy awards.
+Rerunning preserves existing submissions, review changes, and timestamps.
+Only the named account receives demo submissions. Six existing `sample`
+locations are required; their configuration is preserved.
+For deployed photo storage, add `--r2-remote`; the default matches this
+project's local R2 development binding.
+
+This checkout does not yet include the notification inbox or admin submission
+review UI available on `origin/main`. That inbox derives notifications from
+accepted/rejected submissions, so these demo records also populate it once
+those changes are integrated. No separate notification seed is needed.
+
 The map's **Use my location** control starts a high-accuracy location watcher. Within 100 feet of a released marker, the user sees **Upload a photo** (or a sign-in link). If multiple markers qualify, the user chooses the marker. Uploading requests a fresh GPS fix and the server checks the distance again. The browser accepts JPEG, PNG, and WebP photos up to 20 MiB, resizes the longest side to at most 2,048 pixels without upscaling, and compresses at quality 0.82 to WebP (JPEG fallback when WebP encoding is unavailable). Already-small originals are kept when re-encoding would increase their size. The server still validates photo signatures and enforces a 10 MiB upload limit. Optimization runs before requesting the fresh GPS fix. Direct API uploads retain the existing JPEG/PNG/WebP support; browser optimization is not a server-side enforcement rule. Each upload starts as `pending`. Locations with any pending or accepted submission by the current user are hidden from their map. Rejected submissions remain in history and allow the marker to return, provided no pending or accepted submission remains. Multiple rejected submissions for the same user and location are allowed. The account page shows the owner's photos, marker names, dates, statuses (`pending`, `accepted`, `rejected`), and any review note.
 
 The `submissions` table references the authenticated user and the marker (`locations`). It records the private object key, photo type, submitted coordinates/accuracy, status, review note, and timestamps. Photo requests require an active session and ownership; the bucket should remain private. Browser coordinates can be spoofed: proximity is a deterrent, and admin review is still the evidence check. Status review tooling is not included in this feature.
@@ -158,23 +186,32 @@ Uploads require a valid server-side login session before input validation or sto
 ## Trip points
 
 Sign in and select **Start trip** before traveling. Keep the map open with location
-access enabled. **Use my location** resumes tracking an active trip after a reload;
-**End trip** stops it. Mileage is the sum of distances between recorded GPS fixes,
+access enabled. An unfinished trip resumes automatically after a reload.
+**Cancel trip** stops tracking and clears directions without requiring a GPS fix,
+so you can start a new trip. Submitted photos and their earned or pending points
+are kept. Mileage is the sum of distances between recorded GPS fixes,
 ignoring movement within the fix's accuracy radius (at least 5 meters). Fixes with
 accuracy worse than 100 meters cannot record mileage. Tracking requires an open page
 and a connection; offline or background travel is not recorded reliably.
 
-An upload made during a trip saves the mileage of the leg since the previous
-location upload (or trip start for the first location). Each completed 0.01 mile
-is worth 1 point, rounding down per leg. Points appear on `/account` only after an
-accepted submission by that user for that exact trip and location. Pending and
-rejected submissions earn zero. Repeated submissions retain the first mileage
-snapshot and never multiply points. Changing a review status updates the derived
-total immediately. The upload panel previews estimated points; the confirmation shows
-the saved points awaiting approval. The profile lists each accepted place once,
-with its earned points, alongside the overall total and submission history.
-Trips without accepted submissions and older submissions without
-a trip earn no points. Ending a trip does not remove earned or pending points.
+Starting a destination saves a server-calculated point quote using the straight-line
+distance from the starting position to that destination: one point per completed
+0.01 mile. The quote stays fixed through detours, location updates, reloads, and
+photo retries. Recorded mileage is informational and never increases the award.
+While a trip is active, **Cancel trip** stays available and the start button is
+hidden. Cancel the current trip before starting a trip to another location.
+
+Points appear on `/account` only after an accepted submission by that user for
+that exact trip and location. Pending and rejected submissions earn zero, and
+repeated accepted photos do not multiply points. Changing a review status updates
+the total immediately. Unquoted destinations earn zero; existing saved awards
+are preserved. Trips already in progress without a saved quote must be canceled
+and restarted to lock one. Canceling a trip keeps earned and pending awards.
+
+Each location has a compensation type (points only, money + points, or keychain +
+points), set in the admin form and shown with its quote in the map popup.
+Apply migrations `0006_add_location_compensation.sql` and
+`0007_trip_start_accuracy.sql` before running this feature.
 
 Apply migration `0004_public_sleeper.sql` before running this feature. GPS data can
 be spoofed, as with existing photo proximity checks; review remains the evidence

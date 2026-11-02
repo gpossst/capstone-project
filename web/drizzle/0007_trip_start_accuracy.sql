@@ -1,0 +1,1 @@
+ALTER TABLE `trips` ADD `accuracy` real DEFAULT 100 NOT NULL;

@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, createFileRoute, useRouter } from '@tanstack/react-router'
 import type * as Leaflet from 'leaflet'
+import { Images, LocateFixed, Trophy, X } from 'lucide-react'
 import 'leaflet/dist/leaflet.css'
-import markerIcon from 'leaflet/dist/images/marker-icon.png'
-import markerIconRetina from 'leaflet/dist/images/marker-icon-2x.png'
-import markerShadow from 'leaflet/dist/images/marker-shadow.png'
-import BetterAuthHeader from '#/integrations/better-auth/header-user'
 import { getLocations } from '#/lib/locations.functions'
+import { COMPENSATION_LABELS } from '#/lib/compensation'
 
 import { authClient } from '#/lib/auth-client'
 import { optimizePhoto } from '#/lib/optimize-photo'
+import {
+  getCurrentPosition,
+  getRoutingPosition,
+  needsArrivalAccuracy,
+} from '#/lib/geolocation'
 import {
   startTrip,
   endTrip,
@@ -17,6 +20,7 @@ import {
   recordTripPosition,
   getSubmissionReward,
 } from '#/lib/trips.functions'
+import { estimatePoints } from '#/lib/trips'
 import { submitPhoto } from '#/lib/submissions.functions'
 import { distanceMeters, SUBMISSION_RADIUS_METERS } from '#/lib/submissions'
 import { followRoute } from '#/lib/route'
@@ -48,6 +52,10 @@ function loadLeaflet() {
 }
 type PrivatePopup = { _map?: { _panAnim?: { stop: () => void } } }
 
+function formatPoints(points: number) {
+  return `${points.toLocaleString('en-US')} ${points === 1 ? 'point' : 'points'}`
+}
+
 type Location = ReturnType<typeof Route.useLoaderData>[number]
 type RouteInfo = { name: string; meters: number; seconds: number }
 
@@ -61,6 +69,8 @@ function Home() {
   const router = useRouter()
   const { data: session } = authClient.useSession()
   const photoInput = useRef<HTMLInputElement>(null)
+  // The marker the open file picker is for. GPS can drop while it's open.
+  const photoLocation = useRef<Location | null>(null)
   const [position, setPosition] = useState<GeolocationPosition | null>(null)
   const [uploadState, setUploadState] = useState<
     'preparing' | 'uploading' | null
@@ -68,19 +78,19 @@ function Home() {
   const uploading = uploadState !== null
   const [uploadMessage, setUploadMessage] = useState('')
   const [uploadError, setUploadError] = useState('')
-  const [trip, setTrip] = useState<{
-    id: string
-    distance_meters: number
-  } | null>(null)
+  const [trip, setTrip] =
+    useState<Awaited<ReturnType<typeof getActiveTrip>>>(null)
   const tripRef = useRef(trip)
   const trackingQueue = useRef(Promise.resolve())
   const [tripBusy, setTripBusy] = useState(false)
+  const [tripLoading, setTripLoading] = useState(true)
   const trackFix = useRef<(fix: GeolocationPosition) => void>(() => {})
   const userId = session?.user.id
   useEffect(() => {
     let disposed = false
     tripRef.current = null
     setTrip(null)
+    setTripLoading(Boolean(userId))
     if (userId)
       void getActiveTrip()
         .then((active) => {
@@ -92,6 +102,9 @@ function Home() {
         .catch(() =>
           setUploadError('Unable to load your trip. Refresh and try again.'),
         )
+        .finally(() => {
+          if (!disposed) setTripLoading(false)
+        })
     return () => {
       disposed = true
     }
@@ -126,39 +139,60 @@ function Home() {
     })
   }
 
-  async function toggleTrip() {
+  const quotedOrigin = useRef<{
+    locationId: number
+    fix: GeolocationPosition
+  } | null>(null)
+
+  async function beginTrip(destination: Location) {
     setTripBusy(true)
     setUploadError('')
+    setUploadMessage('')
     try {
       await trackingQueue.current
-      if (tripRef.current) {
-        await endTrip()
-        tripRef.current = null
-        setTrip(null)
-      } else {
-        const fresh = await new Promise<GeolocationPosition>(
-          (resolve, reject) =>
-            navigator.geolocation.getCurrentPosition(resolve, reject, {
-              enableHighAccuracy: true,
-              maximumAge: 0,
-              timeout: 15_000,
-            }),
-        )
-        const active = await startTrip({
-          data: {
-            latitude: fresh.coords.latitude,
-            longitude: fresh.coords.longitude,
-            accuracy: fresh.coords.accuracy,
-          },
-        })
-        tripRef.current = active
-        setTrip(active)
-        setPosition(fresh)
-        requestLocation.current?.()
-      }
+      const origin = quotedOrigin.current
+      const fresh = await getRoutingPosition(
+        origin && origin.locationId === destination.id ? origin.fix : position,
+      )
+      const active = await startTrip({
+        data: {
+          locationId: destination.id,
+          latitude: fresh.coords.latitude,
+          longitude: fresh.coords.longitude,
+          accuracy: fresh.coords.accuracy,
+        },
+      })
+      tripRef.current = active
+      setTrip(active)
+      setPosition(fresh)
+      setEstimate(`${formatPoints(active.quote.points)} after approval`)
+      refreshEstimate.current?.()
+      routeToRef.current?.(destination, fresh)
     } catch (error) {
       setUploadError(
         error instanceof Error ? error.message : 'Unable to update your trip.',
+      )
+    } finally {
+      setTripBusy(false)
+    }
+  }
+
+  async function cancelTrip() {
+    setTripBusy(true)
+    setUploadError('')
+    setUploadMessage('')
+    try {
+      await trackingQueue.current
+      await endTrip()
+      tripRef.current = null
+      setTrip(null)
+      clearRoute.current?.()
+      setUploadMessage('Trip canceled.')
+    } catch (error) {
+      setUploadError(
+        error instanceof Error
+          ? error.message
+          : 'Unable to cancel your trip. Try again.',
       )
     } finally {
       setTripBusy(false)
@@ -186,15 +220,17 @@ function Home() {
     ReturnType<typeof getSubmissionReward>
   > | null>(null)
   const [rewardError, setRewardError] = useState(false)
-  const targetId = target?.id
+  // Away from every marker, the trip card shows the destination's reward.
+  const rewardLocationId = target?.id ?? trip?.destination_id
   const tripId = trip?.id
-  const recordedMeters = trip?.distance_meters
   useEffect(() => {
     let disposed = false
     setReward(null)
     setRewardError(false)
-    if (tripId && targetId)
-      void getSubmissionReward({ data: { tripId, locationId: targetId } })
+    if (tripId && rewardLocationId)
+      void getSubmissionReward({
+        data: { tripId, locationId: rewardLocationId },
+      })
         .then((value) => {
           if (!disposed) setReward(value)
         })
@@ -204,7 +240,7 @@ function Home() {
     return () => {
       disposed = true
     }
-  }, [tripId, targetId, recordedMeters])
+  }, [tripId, rewardLocationId, tripBusy])
 
   useEffect(() => {
     if (!position) return
@@ -215,22 +251,14 @@ function Home() {
     return () => window.clearTimeout(timeout)
   }, [position])
 
-  async function upload(photo: File) {
-    if (!target) return
-    const location = target
+  async function upload(photo: File, location: Location) {
     setUploadError('')
     setUploadMessage('')
     setUploadState('preparing')
     try {
       const optimized = await optimizePhoto(photo)
       // Recheck at upload time: a user may walk away while choosing a photo.
-      const fresh = await new Promise<GeolocationPosition>((resolve, reject) =>
-        navigator.geolocation.getCurrentPosition(resolve, reject, {
-          enableHighAccuracy: true,
-          maximumAge: 0,
-          timeout: 15_000,
-        }),
-      )
+      const fresh = await getCurrentPosition()
       setPosition(fresh)
       if (
         distanceMeters(
@@ -252,13 +280,15 @@ function Home() {
       if (tripRef.current) data.set('tripId', tripRef.current.id)
       setUploadState('uploading')
       const submitted = await submitPhoto({ data })
+      setSelectedLocation((selected: Location | null) =>
+        selected?.id === location.id ? null : selected,
+      )
+      if (!tripRef.current) clearRoute.current?.()
       await router.invalidate()
       setUploadMessage(
-        `Photo submitted for ${location.name}. ${
-          submitted.alreadyEarned
-            ? '0 additional points: points for this trip and place have already been earned.'
-            : `${submitted.points.toLocaleString('en-US')} points awaiting approval.`
-        } Your photo is pending review.`,
+        submitted.alreadyEarned
+          ? 'Photo submitted. No new points.'
+          : `Photo submitted. ${formatPoints(submitted.points)} pending approval.`,
       )
     } catch (error) {
       setUploadError(
@@ -274,10 +304,20 @@ function Home() {
   const container = useRef<HTMLDivElement>(null)
   const requestLocation = useRef<(() => void) | null>(null)
   const clearRoute = useRef<(() => void) | null>(null)
-  const [mapReady, setMapReady] = useState(false)
+  const recenter = useRef<(() => void) | null>(null)
+  const [isFollowing, setIsFollowing] = useState(true)
   const [locationMessage, setLocationMessage] = useState<string | null>(null)
   const [routeInfo, setRouteInfo] = useState<RouteInfo | null>(null)
   const [routeMessage, setRouteMessage] = useState('')
+  const [selectedLocation, setSelectedLocation] = useState<Location | null>(
+    null,
+  )
+  const [estimate, setEstimate] = useState('')
+  const routeToRef = useRef<
+    ((location: Location, fix?: GeolocationPosition) => void) | null
+  >(null)
+  const refreshEstimate = useRef<(() => void) | null>(null)
+  const syncTripRoute = useRef<(() => void) | null>(null)
 
   useEffect(() => {
     const el = container.current
@@ -287,7 +327,18 @@ function Home() {
     let disposed = false
     let here: [number, number] | undefined
     let pendingRoute: Location | undefined
+    let destination: Location | undefined
+    let highAccuracy = false
+    let lastFix: GeolocationPosition | undefined
     let routeRequest = 0
+    let estimateRequest = 0
+    let following = true
+    let centered = false
+    function setFollowing(value: boolean) {
+      following = value
+      setIsFollowing(value)
+    }
+    setFollowing(true)
 
     loadLeaflet().then((L) => {
       if (disposed) return
@@ -301,6 +352,14 @@ function Home() {
         attribution: '&copy; OpenStreetMap contributors',
         maxZoom: 19,
       }).addTo(map)
+      // Programmatic follow updates keep the zoom unchanged. User pans or
+      // zooms pause the camera until they choose Recenter.
+      map.on('dragstart zoomstart', () => {
+        setFollowing(false)
+      })
+      map.on('keydown', (event: Leaflet.LeafletKeyboardEvent) => {
+        if (event.originalEvent.key.startsWith('Arrow')) setFollowing(false)
+      })
 
       let routeLine: ReturnType<typeof L.polyline> | undefined
       let active:
@@ -308,6 +367,11 @@ function Home() {
       clearRoute.current = () => {
         routeRequest++
         pendingRoute = undefined
+        destination = undefined
+        if (highAccuracy) {
+          highAccuracy = false
+          requestLocation.current?.()
+        }
         active = undefined
         routeLine?.remove()
         routeLine = undefined
@@ -321,13 +385,25 @@ function Home() {
         const { remaining, meters, bearing } = followRoute(active.path, here)
         active.path = remaining
         routeLine.setLatLngs(remaining)
-        map!.setBearing(-bearing)
-        map!.setView(here, map!.getZoom(), { animate: true })
+        if (following) {
+          map!.setBearing(-bearing)
+          map!.setView(here, map!.getZoom(), { animate: true })
+        }
         setRouteInfo({
           name: active.name,
           meters,
           seconds: meters * active.secondsPerMeter,
         })
+      }
+      recenter.current = () => {
+        if (!here) return
+        map!.stop()
+        map!.setView(here, Math.max(map!.getZoom(), active ? 17 : 15), {
+          animate: false,
+        })
+        setFollowing(true)
+        centered = true
+        followActiveRoute()
       }
       async function drawRoute(
         from: [number, number],
@@ -335,7 +411,7 @@ function Home() {
       ): Promise<void> {
         const request = ++routeRequest
         setRouteInfo(null)
-        setRouteMessage(`Finding a walking route to ${to.name}…`)
+        setRouteMessage('Finding a route…')
         try {
           const response = await fetch(
             `${ROUTER}/${from[1]},${from[0]};${to.longitude},${to.latitude}?overview=full&geometries=geojson`,
@@ -363,11 +439,10 @@ function Home() {
           }
           routeLine?.remove()
           routeLine = L.polyline(path, {
-            color: '#2563eb',
+            color: '#e5751f',
             weight: 5,
             opacity: 0.8,
           }).addTo(map!)
-          map!.setZoom(Math.max(map!.getZoom(), 17), { animate: false })
           setRouteMessage('')
           followActiveRoute()
         } catch {
@@ -377,38 +452,87 @@ function Home() {
           )
         }
       }
-      function routeTo(location: Location) {
+      function routeTo(location: Location, fix?: GeolocationPosition) {
+        destination = location
+        map!.setZoom(Math.max(map!.getZoom(), 17), { animate: false })
+        setFollowing(true)
+        if (fix) {
+          lastFix = fix
+          here = [fix.coords.latitude, fix.coords.longitude]
+        }
+        const nextAccuracy = Boolean(
+          lastFix && needsArrivalAccuracy(lastFix, location),
+        )
+        if (nextAccuracy !== highAccuracy) {
+          highAccuracy = nextAccuracy
+          requestLocation.current?.()
+        }
         map!.closePopup()
         if (here) return void drawRoute(here, location)
         pendingRoute = location
+        setRouteMessage('Finding your location…')
         requestLocation.current?.()
       }
+      routeToRef.current = routeTo
+      syncTripRoute.current = () => {
+        const tripDestination = locations.find(
+          (location) => location.id === tripRef.current?.destination_id,
+        )
+        if (tripDestination) {
+          if (destination?.id !== tripDestination.id) routeTo(tripDestination)
+        } else if (!tripRef.current) {
+          clearRoute.current?.()
+        }
+      }
+      async function showEstimate(location: Location) {
+        const request = ++estimateRequest
+        const fix = lastFix
+        setEstimate('Loading points…')
+        try {
+          const activeTrip = tripRef.current
+          if (activeTrip) {
+            const quote = await getSubmissionReward({
+              data: { tripId: activeTrip.id, locationId: location.id },
+            })
+            if (request !== estimateRequest) return
+            if (quote.quoted) {
+              setEstimate(
+                quote.alreadyEarned
+                  ? 'Points already earned on this trip'
+                  : `${formatPoints(quote.points)} after approval`,
+              )
+              return
+            }
+          }
+          if (!fix) {
+            setEstimate('Finding your location…')
+            return
+          }
+          quotedOrigin.current = { locationId: location.id, fix }
+          const meters = distanceMeters(
+            fix.coords.latitude,
+            fix.coords.longitude,
+            location.latitude,
+            location.longitude,
+          )
+          setEstimate(
+            `${formatPoints(estimatePoints(meters))} when you start this destination`,
+          )
+        } catch {
+          if (request === estimateRequest)
+            setEstimate('Point quote unavailable.')
+        }
+      }
 
-      const icon = L.icon({
-        iconUrl: markerIcon,
-        iconRetinaUrl: markerIconRetina,
-        shadowUrl: markerShadow,
-        iconSize: [25, 41],
-        iconAnchor: [12, 41],
-        popupAnchor: [1, -34],
-        shadowSize: [41, 41],
+      const icon = L.divIcon({
+        className: 'map-pin',
+        html: '<svg width="28" height="40" viewBox="0 0 28 40" aria-hidden="true"><path fill="#861f41" stroke="#fff" stroke-width="2" d="M14 1C6.8 1 1 6.8 1 14c0 9.8 13 25 13 25s13-15.2 13-25C27 6.8 21.2 1 14 1Z"/><circle cx="14" cy="14" r="5" fill="#e5751f"/></svg>',
+        iconSize: [28, 40],
+        iconAnchor: [14, 40],
+        popupAnchor: [0, -36],
+        tooltipAnchor: [14, -20],
       })
       for (const location of locations) {
-        const popup = document.createElement('div')
-        const title = document.createElement('strong')
-        title.textContent = location.name
-        popup.appendChild(title)
-        if (location.description) {
-          const description = document.createElement('p')
-          description.textContent = location.description
-          popup.appendChild(description)
-        }
-        const directions = document.createElement('button')
-        directions.type = 'button'
-        directions.className = 'map-directions-button'
-        directions.textContent = 'Directions'
-        directions.addEventListener('click', () => routeTo(location))
-        popup.appendChild(directions)
         L.marker([location.latitude, location.longitude], { icon })
           .addTo(map)
           .bindTooltip(() => {
@@ -416,7 +540,11 @@ function Home() {
             label.textContent = location.name
             return label
           })
-          .bindPopup(popup)
+          .on('click', () => {
+            setSelectedLocation(location)
+            refreshEstimate.current = () => void showEstimate(location)
+            refreshEstimate.current()
+          })
       }
       if (locations.length) {
         map.fitBounds(
@@ -428,6 +556,7 @@ function Home() {
           ),
           { padding: [40, 40], maxZoom: 14 },
         )
+        setFollowing(true)
       }
 
       let marker: ReturnType<typeof L.circleMarker> | undefined
@@ -441,25 +570,27 @@ function Home() {
           return
         }
         if (watch !== undefined) navigator.geolocation.clearWatch(watch)
-        let centered = false
         setLocationMessage('Finding your location…')
         watch = navigator.geolocation.watchPosition(
           (fix) => {
             const { coords } = fix
             if (disposed) return
+            lastFix = fix
             setLocationMessage(null)
             setPosition(fix)
+            trackFix.current(fix)
             here = [coords.latitude, coords.longitude]
             if (!marker) {
               marker = L.circleMarker(here, {
                 radius: 8,
                 color: '#fff',
                 weight: 2,
-                fillColor: '#2563eb',
+                fillColor: '#e5751f',
                 fillOpacity: 1,
               })
                 .addTo(map!)
                 .bindTooltip('You are here')
+              refreshEstimate.current?.()
             } else {
               marker.setLatLng(here)
             }
@@ -469,14 +600,25 @@ function Home() {
               centered = true
             }
             followActiveRoute()
-            if (!centered) {
-              map!.setView(here, 15)
-              centered = true
+            if (!active && following) {
+              map!.setView(here, centered ? map!.getZoom() : 15, {
+                animate: false,
+              })
+              setFollowing(true)
+            }
+            centered = true
+            if (
+              destination &&
+              !highAccuracy &&
+              needsArrivalAccuracy(fix, destination)
+            ) {
+              highAccuracy = true
+              requestLocation.current?.()
             }
           },
           (err) => {
             if (disposed) return
-            setPosition(null)
+            if (err.code === 1) setPosition(null)
             const messages: Record<number, string> = {
               1: 'Location access is blocked by your browser or device. Enable location access in both settings, then try again.',
               2: 'Your device could not determine your location. Check that location services are enabled.',
@@ -486,62 +628,175 @@ function Home() {
               messages[err.code] ?? 'Your location is unavailable.',
             )
           },
-          { enableHighAccuracy: true, maximumAge: 0, timeout: 15_000 },
+          {
+            enableHighAccuracy: highAccuracy,
+            maximumAge: highAccuracy ? 0 : 30_000,
+            timeout: 15_000,
+          },
         )
       }
-      setMapReady(true)
+      requestLocation.current()
+      syncTripRoute.current()
     })
 
     return () => {
       disposed = true
       requestLocation.current = null
       clearRoute.current = null
+      recenter.current = null
+      routeToRef.current = null
+      refreshEstimate.current = null
+      syncTripRoute.current = null
       if (watch !== undefined) navigator.geolocation.clearWatch(watch)
       map?.remove()
     }
   }, [locations])
 
+  useEffect(() => {
+    syncTripRoute.current?.()
+  }, [trip?.id, trip?.destination_id])
+
+  useEffect(() => {
+    refreshEstimate.current?.()
+  }, [tripId])
+
+  const tripDestination = locations.find(
+    (location) => location.id === trip?.destination_id,
+  )
+  const rewardText = !trip
+    ? '0 points without a trip'
+    : rewardError
+      ? 'Points confirmed after upload'
+      : !reward
+        ? 'Calculating points…'
+        : !reward.quoted
+          ? '0 points — destination was not started'
+          : reward.alreadyEarned
+            ? 'Points already earned on this trip'
+            : `${formatPoints(reward.points)} after approval`
+
   return (
     <>
       <div ref={container} className="h-dvh w-full" />
-      <nav aria-label="Account" className="map-account">
-        <BetterAuthHeader />
-      </nav>
-      <div className="map-location-status">
+      {position && !isFollowing && (
         <button
           type="button"
-          className="map-location-button"
-          disabled={!mapReady}
-          onClick={() => requestLocation.current?.()}
+          className="map-recenter map-icon-button"
+          aria-label="Recenter on your location"
+          title="Recenter on your location"
+          onClick={() => recenter.current?.()}
         >
-          Use my location
+          <LocateFixed size={20} aria-hidden="true" />
         </button>
+      )}
+      <nav aria-label="Account" className="map-account account-menu">
+        <Link
+          to="/leaderboard"
+          className="map-icon-button"
+          aria-label="Leaderboard"
+          title="Leaderboard"
+        >
+          <Trophy size={20} aria-hidden="true" />
+        </Link>
         {session && (
-          <div className="map-upload">
-            <button
-              type="button"
-              className="map-location-button"
-              disabled={tripBusy || uploading}
-              onClick={() => void toggleTrip()}
-            >
-              {tripBusy ? 'Updating trip…' : trip ? 'End trip' : 'Start trip'}
-            </button>
-            <p>
-              {trip
-                ? `Trip: ${(trip.distance_meters / 1609.344).toFixed(2)} miles recorded.`
-                : 'Start a trip before traveling to earn points.'}
-            </p>
-            <p>
-              Earn 100 points per mile after your photo is accepted. Keep this
-              page open and location access on while traveling.
-            </p>
-          </div>
+          <Link
+            to="/account"
+            hash="submissions-title"
+            className="map-icon-button"
+            aria-label="View submissions"
+            title="View submissions"
+          >
+            <Images size={20} aria-hidden="true" />
+          </Link>
         )}
+        {session ? (
+          <Link to="/account">{session.user.name}</Link>
+        ) : (
+          <Link to="/login">Sign in</Link>
+        )}
+      </nav>
+      <div className="map-location-status">
+        {selectedLocation &&
+          selectedLocation.id !== target?.id &&
+          selectedLocation.id !== tripDestination?.id && (
+            <div className="map-upload">
+              <div className="map-selected-header">
+                <div>
+                  <h2>{selectedLocation.name}</h2>
+                  {selectedLocation.description && (
+                    <p>{selectedLocation.description}</p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  className="map-selected-close"
+                  aria-label="Close"
+                  onClick={() => setSelectedLocation(null)}
+                >
+                  <X size={18} aria-hidden="true" />
+                </button>
+              </div>
+              <div className="map-selected-reward">
+                <span>
+                  {
+                    COMPENSATION_LABELS[
+                      selectedLocation.compensation as keyof typeof COMPENSATION_LABELS
+                    ]
+                  }
+                </span>
+                <p>{estimate}</p>
+              </div>
+              {session
+                ? !trip && (
+                    <button
+                      type="button"
+                      className="map-location-button"
+                      disabled={tripLoading || tripBusy || uploading}
+                      onClick={() => void beginTrip(selectedLocation)}
+                    >
+                      {tripLoading
+                        ? 'Loading trip…'
+                        : tripBusy
+                          ? 'Starting trip…'
+                          : 'Start trip'}
+                    </button>
+                  )
+                : routeInfo?.name !== selectedLocation.name && (
+                    <button
+                      type="button"
+                      className="map-directions-button"
+                      onClick={() => routeToRef.current?.(selectedLocation)}
+                    >
+                      Directions
+                    </button>
+                  )}
+            </div>
+          )}
+        {!trip &&
+          (routeInfo ? routeInfo.name !== target?.name : routeMessage) && (
+            <div className="map-route" role="status">
+              {routeInfo ? (
+                <p>
+                  {routeInfo.name !== selectedLocation?.name && (
+                    <>
+                      Walking to <strong>{routeInfo.name}</strong> ·{' '}
+                    </>
+                  )}
+                  <span className="whitespace-nowrap">
+                    {(routeInfo.meters / 1609.344).toFixed(1)} mi ·{' '}
+                    {Math.max(1, Math.round(routeInfo.seconds / 60))} min
+                  </span>
+                </p>
+              ) : (
+                <p>{routeMessage}</p>
+              )}
+            </div>
+          )}
         {target && (
           <div className="map-upload">
             {nearby.length > 1 ? (
               <label>
-                Nearby marker
+                You’re at
                 <select
                   value={target.id}
                   disabled={uploading || tripBusy}
@@ -557,54 +812,30 @@ function Home() {
                 </select>
               </label>
             ) : (
-              <p>
-                <strong>{target.name}</strong>
-              </p>
+              <div className="map-selected-header">
+                <h2>You’re at {target.name}</h2>
+              </div>
             )}
-            <p>You’re within 100 feet. Submit a photo of this location.</p>
+            <div className="map-selected-reward">
+              <span>{COMPENSATION_LABELS[target.compensation]}</span>
+              {session && <p role="status">{rewardText}</p>}
+            </div>
             {session ? (
-              <>
-                <p role="status">
-                  {!trip
-                    ? '0 points: start a trip before traveling to record mileage.'
-                    : rewardError
-                      ? 'Point estimate unavailable. Your submission will confirm its points.'
-                      : !reward
-                        ? 'Calculating points…'
-                        : reward.alreadyEarned
-                          ? '0 additional points: already earned for this trip and place.'
-                          : `Estimated ${reward.points.toLocaleString('en-US')} points after approval.`}
-                </p>
-                <button
-                  type="button"
-                  className="auth-button"
-                  disabled={uploading || tripBusy}
-                  onClick={() => photoInput.current?.click()}
-                >
-                  {uploadState === 'preparing'
-                    ? 'Preparing photo…'
-                    : uploadState === 'uploading'
-                      ? 'Uploading photo…'
-                      : 'Upload a photo'}
-                </button>
-                <input
-                  ref={photoInput}
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  aria-label={`Photo of ${target.name}`}
-                  className="sr-only"
-                  tabIndex={-1}
-                  disabled={uploading || tripBusy}
-                  onChange={(event) => {
-                    const photo = event.target.files?.[0]
-                    event.target.value = ''
-                    if (photo) void upload(photo)
-                  }}
-                />
-                <p className="upload-hint">
-                  JPEG, PNG or WebP · up to 20 MB · compressed before upload
-                </p>
-              </>
+              <button
+                type="button"
+                className="auth-button"
+                disabled={uploading || tripBusy}
+                onClick={() => {
+                  photoLocation.current = target
+                  photoInput.current?.click()
+                }}
+              >
+                {uploadState === 'preparing'
+                  ? 'Preparing photo…'
+                  : uploadState === 'uploading'
+                    ? 'Uploading photo…'
+                    : 'Upload a photo'}
+              </button>
             ) : (
               <Link to="/login" className="upload-signin">
                 Sign in to upload a photo
@@ -612,39 +843,61 @@ function Home() {
             )}
           </div>
         )}
-        {(routeInfo || routeMessage) && (
-          <div className="map-route" role="status">
-            {routeInfo ? (
-              <p>
-                Walking to <strong>{routeInfo.name}</strong> ·{' '}
-                {(routeInfo.meters / 1609.344).toFixed(1)} mi ·{' '}
-                {Math.max(1, Math.round(routeInfo.seconds / 60))} min
-              </p>
-            ) : (
-              <p>{routeMessage}</p>
+        {trip && (
+          <div className="map-upload">
+            {!target && tripDestination && (
+              <>
+                <div className="map-selected-header">
+                  <h2>{tripDestination.name}</h2>
+                </div>
+                <div className="map-selected-reward">
+                  <span>
+                    {COMPENSATION_LABELS[tripDestination.compensation]}
+                  </span>
+                  <p role="status">{rewardText}</p>
+                </div>
+              </>
             )}
-            <button type="button" onClick={() => clearRoute.current?.()}>
-              Clear route
-            </button>
+            <div className="map-route">
+              <p role="status">
+                {routeInfo
+                  ? routeInfo.name !== target?.name &&
+                    `${(routeInfo.meters / 1609.344).toFixed(1)} mi left`
+                  : routeMessage}
+              </p>
+              <button
+                type="button"
+                disabled={tripBusy || uploading}
+                onClick={() => void cancelTrip()}
+              >
+                {tripBusy ? 'Canceling trip…' : 'Cancel trip'}
+              </button>
+            </div>
           </div>
         )}
+        {uploading && !target && <p role="status">Uploading your photo…</p>}
         {uploadError && (
           <p role="alert" className="auth-error">
             {uploadError}
           </p>
         )}
-        {uploadMessage && (
-          <p role="status">
-            {uploadMessage} <Link to="/account">View submissions</Link>
-          </p>
-        )}
-        {locationMessage && (
-          <div role="status">
-            <p>{locationMessage}</p>
-            <p>You can still explore the location markers.</p>
-          </div>
-        )}
+        {uploadMessage && <p role="status">{uploadMessage}</p>}
+        {locationMessage && <p role="status">{locationMessage}</p>}
       </div>
+      {/* Outside the card: the card unmounts when GPS drops, which would
+          discard a photo chosen while the picker is open. */}
+      <input
+        ref={photoInput}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        hidden
+        onChange={(event) => {
+          const photo = event.target.files?.[0]
+          event.target.value = ''
+          if (photo && photoLocation.current)
+            void upload(photo, photoLocation.current)
+        }}
+      />
     </>
   )
 }

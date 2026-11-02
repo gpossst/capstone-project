@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { HeadContent, Scripts, createRootRoute } from '@tanstack/react-router'
 import { TanStackRouterDevtoolsPanel } from '@tanstack/react-router-devtools'
 import { TanStackDevtools } from '@tanstack/react-devtools'
@@ -13,6 +14,10 @@ export const Route = createRootRoute({
       {
         name: 'viewport',
         content: 'width=device-width, initial-scale=1',
+      },
+      {
+        name: 'theme-color',
+        content: '#861f41',
       },
       {
         title: 'Capstone',
@@ -35,7 +40,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         <HeadContent />
       </head>
       <body>
-        {children}
+        <LocationGate>{children}</LocationGate>
         <TanStackDevtools
           config={{
             position: 'bottom-right',
@@ -50,5 +55,68 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         <Scripts />
       </body>
     </html>
+  )
+}
+
+function LocationGate({ children }: { children: React.ReactNode }) {
+  const [allowed, setAllowed] = useState(false)
+  const [message, setMessage] = useState('Enable location to use the app.')
+  const requestLocation = () => {
+    if (!window.isSecureContext || !navigator.geolocation) {
+      setMessage(
+        'Location requires a supported browser and HTTPS or localhost.',
+      )
+      return
+    }
+    setMessage('Finding your location…')
+    navigator.geolocation.getCurrentPosition(
+      () => setAllowed(true),
+      (error) => {
+        setAllowed(false)
+        setMessage(
+          error.code === 1
+            ? 'Location access is blocked. Enable it in your browser and device settings, then try again.'
+            : 'Your location is unavailable. Check your device settings and try again.',
+        )
+      },
+      { timeout: 15000 },
+    )
+  }
+  useEffect(() => {
+    let disposed = false
+    let permission: PermissionStatus | undefined
+    if (window.isSecureContext && navigator.permissions) {
+      void navigator.permissions
+        .query({ name: 'geolocation' })
+        .then((result) => {
+          if (disposed) return
+          permission = result
+          const update = () => {
+            if (result.state === 'granted') requestLocation()
+            else setAllowed(false)
+          }
+          result.onchange = update
+          update()
+        })
+        .catch(() => {})
+    }
+    return () => {
+      disposed = true
+      if (permission) permission.onchange = null
+    }
+  }, [])
+  if (allowed) return children
+  return (
+    <main className="location-gate">
+      <h1>Location is required</h1>
+      <p role="status">{message}</p>
+      <button
+        type="button"
+        className="map-location-button"
+        onClick={requestLocation}
+      >
+        Enable location
+      </button>
+    </main>
   )
 }

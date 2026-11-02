@@ -4,14 +4,17 @@ import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
 import {
   METERS_PER_POINT,
+  estimatePoints,
   getTripReward,
+  quoteTripDestination,
   summarizeVisitedLocations,
   POINTS_TOTAL_SQL,
   PUBLIC_USERS_SQL,
   LEADERBOARD_SQL,
-  SNAPSHOT_TRIP_LOCATION_SQL,
+  QUOTE_TRIP_LOCATION_SQL,
   recordPosition,
   validateTripPosition,
+  validateTripStart,
   validateTripUpdate,
 } from '../src/lib/trips.ts'
 
@@ -46,13 +49,21 @@ function submission(
   ).run(id, userId, locationId, tripId, status, id)
 }
 
-test('points use each leg, wait for acceptance, and count each trip/location only once', () => {
+test('saved destination quotes wait for acceptance and count each trip/location only once', () => {
   const db = database()
   try {
     const total = (userId = 'owner') =>
       db.prepare(POINTS_TOTAL_SQL).get(userId).points
     const snapshot = (locationId) =>
-      db.prepare(SNAPSHOT_TRIP_LOCATION_SQL).run('trip', locationId, 'owner')
+      db
+        .prepare(QUOTE_TRIP_LOCATION_SQL)
+        .run(
+          'trip',
+          locationId,
+          'owner',
+          locationId === 1 ? 1609.344 : 1609.344 * 0.255,
+          locationId === 1 ? 100 : 25,
+        )
     assert.equal(total(), 0)
     db.prepare('UPDATE trips SET distance_meters = ?').run(1609.344)
     snapshot(1)
@@ -89,7 +100,13 @@ test('points use each leg, wait for acceptance, and count each trip/location onl
     db.exec(
       "INSERT INTO trips (id, user_id, latitude, longitude, distance_meters, created_at) VALUES ('second-trip', 'owner', 0, 0, 1609.344, 0)",
     )
-    db.prepare(SNAPSHOT_TRIP_LOCATION_SQL).run('second-trip', 1, 'owner')
+    db.prepare(QUOTE_TRIP_LOCATION_SQL).run(
+      'second-trip',
+      1,
+      'owner',
+      1609.344,
+      100,
+    )
     assert.equal(
       total(),
       100,
@@ -103,22 +120,35 @@ test('points use each leg, wait for acceptance, and count each trip/location onl
   }
 })
 
-test('point rounding at hundredth-mile boundaries and ownership of mileage snapshots', () => {
+test('quote rounding at hundredth-mile boundaries and ownership', () => {
   for (const [meters, points] of [
     [0, 0],
     [METERS_PER_POINT - 0.001, 0],
     [METERS_PER_POINT, 1],
     [1609.344, 100],
   ]) {
+    assert.equal(estimatePoints(meters), points)
     const db = database()
     try {
       db.prepare('UPDATE trips SET distance_meters = ?').run(meters)
-      db.prepare(SNAPSHOT_TRIP_LOCATION_SQL).run('trip', 1, 'other')
+      db.prepare(QUOTE_TRIP_LOCATION_SQL).run(
+        'trip',
+        1,
+        'other',
+        meters,
+        points,
+      )
       assert.equal(
         db.prepare('SELECT COUNT(*) AS count FROM trip_locations').get().count,
         0,
       )
-      db.prepare(SNAPSHOT_TRIP_LOCATION_SQL).run('trip', 1, 'owner')
+      db.prepare(QUOTE_TRIP_LOCATION_SQL).run(
+        'trip',
+        1,
+        'owner',
+        meters,
+        points,
+      )
       assert.equal(
         db.prepare('SELECT points FROM trip_locations').get().points,
         points,
@@ -195,28 +225,111 @@ test('GPS records server-calculated mileage, ignores drift, and rejects other us
   }
 })
 
-test('submission preview uses remaining leg mileage, freezes on upload, and shows zero extra points after acceptance', async () => {
+test('starting quotes are immutable through detours, retries, uploads, and review', async () => {
   const db = database()
   const d1 = {
     prepare: (sql) => ({
       bind: (...args) => ({
         first: async () => db.prepare(sql).get(...args) ?? null,
+        run: async () => db.prepare(sql).run(...args),
       }),
     }),
   }
+  const origin = { latitude: 0, longitude: 0.01, accuracy: 500, locationId: 1 }
   try {
-    db.prepare('UPDATE trips SET distance_meters = ?').run(1609.344)
-    assert.equal((await getTripReward(d1, 'owner', 'trip', 1)).points, 100)
-    db.prepare(SNAPSHOT_TRIP_LOCATION_SQL).run('trip', 1, 'owner')
+    const quote = await quoteTripDestination(d1, 'owner', 'trip', origin)
+    assert.equal(quote.points, 69)
+    assert.equal(quote.quoted, true)
+    db.exec('UPDATE trips SET distance_meters = 999999, latitude = 1')
+    assert.deepEqual(await getTripReward(d1, 'owner', 'trip', 1), quote)
+    assert.deepEqual(
+      await quoteTripDestination(d1, 'owner', 'trip', {
+        ...origin,
+        longitude: 1,
+      }),
+      quote,
+    )
+    const unquoted = await getTripReward(d1, 'owner', 'trip', 2)
+    assert.equal(unquoted.points, 0)
+    assert.equal(unquoted.quoted, false)
     submission(db, 'pending', 'trip')
-    db.prepare('UPDATE trips SET distance_meters = ?').run(1609.344 * 1.5)
-    assert.equal((await getTripReward(d1, 'owner', 'trip', 1)).points, 100)
-    assert.equal((await getTripReward(d1, 'owner', 'trip', 2)).points, 50)
-    db.exec("UPDATE submissions SET status = 'accepted'")
-    const reward = await getTripReward(d1, 'owner', 'trip', 1)
-    assert.equal(reward.points, 0)
-    assert.equal(reward.alreadyEarned, true)
-    await assert.rejects(getTripReward(d1, 'other', 'trip', 1), /unavailable/)
+    assert.equal(db.prepare(POINTS_TOTAL_SQL).get('owner').points, 0)
+    db.exec("UPDATE submissions SET status = 'rejected'")
+    assert.equal((await getTripReward(d1, 'owner', 'trip', 1)).points, 69)
+    submission(db, 'accepted', 'trip', 1, 'accepted')
+    submission(db, 'duplicate', 'trip', 1, 'accepted')
+    assert.equal(db.prepare(POINTS_TOTAL_SQL).get('owner').points, 69)
+    assert.equal((await getTripReward(d1, 'owner', 'trip', 1)).points, 0)
+    await assert.rejects(
+      quoteTripDestination(d1, 'other', 'trip', origin),
+      /unavailable/,
+    )
+    db.exec('UPDATE locations SET release_date = 4102444800000 WHERE id = 2')
+    await assert.rejects(
+      quoteTripDestination(d1, 'owner', 'trip', { ...origin, locationId: 2 }),
+      /unavailable/,
+    )
+    await assert.rejects(
+      quoteTripDestination(d1, 'owner', 'trip', { ...origin, locationId: 99 }),
+      /unavailable/,
+    )
+    db.exec('UPDATE locations SET release_date = 0')
+    submission(db, 'unquoted-accepted', 'trip', 2, 'accepted')
+    await assert.rejects(
+      quoteTripDestination(d1, 'owner', 'trip', { ...origin, locationId: 2 }),
+      /unavailable/,
+    )
+    assert.equal(db.prepare(POINTS_TOTAL_SQL).get('owner').points, 69)
+    db.exec('UPDATE trips SET ended_at = 1')
+    await assert.rejects(
+      quoteTripDestination(d1, 'owner', 'trip', { ...origin, locationId: 2 }),
+      /unavailable/,
+    )
+  } finally {
+    db.close()
+  }
+})
+
+test('active destination survives GPS and uploads and changes only after a valid destination start', async () => {
+  const db = database()
+  const d1 = {
+    prepare: (sql) => ({
+      bind: (...args) => ({
+        first: async () => db.prepare(sql).get(...args) ?? null,
+        run: async () => db.prepare(sql).run(...args),
+      }),
+    }),
+  }
+  const origin = { latitude: 0, longitude: 0.01, accuracy: 5, locationId: 1 }
+  const destination = () =>
+    db.prepare('SELECT destination_id FROM trips WHERE id = ?').get('trip')
+      .destination_id
+  try {
+    await quoteTripDestination(d1, 'owner', 'trip', origin)
+    assert.equal(destination(), 1)
+    const updated = await recordPosition(d1, 'owner', origin, 'trip')
+    assert.equal(updated.destination_id, 1)
+    const stationary = await recordPosition(d1, 'owner', origin, 'trip')
+    assert.equal(stationary.destination_id, 1)
+    submission(db, 'photo', 'trip')
+    assert.equal(destination(), 1)
+    await quoteTripDestination(d1, 'owner', 'trip', {
+      ...origin,
+      locationId: 2,
+    })
+    assert.equal(destination(), 2)
+    // Returning to an already quoted stop must still update the destination.
+    await quoteTripDestination(d1, 'owner', 'trip', origin)
+    assert.equal(destination(), 1)
+    await assert.rejects(
+      quoteTripDestination(d1, 'other', 'trip', { ...origin, locationId: 2 }),
+      /unavailable/,
+    )
+    await assert.rejects(
+      quoteTripDestination(d1, 'owner', 'trip', { ...origin, locationId: 99 }),
+      /unavailable/,
+    )
+    assert.equal(destination(), 1)
   } finally {
     db.close()
   }
@@ -324,4 +437,57 @@ test('leaderboard ranks only earned points, limits to ten, and resolves ties con
   } finally {
     db.close()
   }
+})
+
+test('rough starts are allowed but cannot create phantom mileage when precision improves', async () => {
+  const rough = { latitude: 0, longitude: 0, accuracy: 500, locationId: 1 }
+  assert.deepEqual(validateTripStart(rough), rough)
+  assert.throws(() => validateTripPosition(rough), /GPS fix/)
+  assert.throws(
+    () => validateTripStart({ ...rough, accuracy: 1001 }),
+    /GPS fix/,
+  )
+  const db = database()
+  const d1 = {
+    prepare: (sql) => ({
+      bind: (...args) => ({
+        first: async () => db.prepare(sql).get(...args) ?? null,
+      }),
+    }),
+  }
+  try {
+    db.exec('UPDATE trips SET accuracy = 500')
+    const first = await recordPosition(
+      d1,
+      'owner',
+      { latitude: 0, longitude: 0.005, accuracy: 10 },
+      'trip',
+    )
+    assert.equal(first.distance_meters, 0)
+    assert.equal(first.longitude, 0.005)
+    assert.equal(first.accuracy, 10)
+    const next = await recordPosition(
+      d1,
+      'owner',
+      { latitude: 0, longitude: 0.006, accuracy: 10 },
+      'trip',
+    )
+    assert.ok(next.distance_meters > 111 && next.distance_meters < 112)
+  } finally {
+    db.close()
+  }
+})
+
+test('trip starts require a valid destination and ignore client-supplied point amounts', () => {
+  const position = { latitude: 0, longitude: 0, accuracy: 500 }
+  for (const locationId of [undefined, null, -1, 0, 1.5, '1']) {
+    assert.throws(
+      () => validateTripStart({ ...position, locationId }),
+      /destination/,
+    )
+  }
+  assert.deepEqual(
+    validateTripStart({ ...position, locationId: 1, points: 99999 }),
+    { ...position, locationId: 1 },
+  )
 })

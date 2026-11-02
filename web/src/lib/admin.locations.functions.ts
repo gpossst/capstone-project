@@ -9,6 +9,8 @@ import {
     tripLocations,
 } from '#/db/schema'
 import { requireAdmin } from './auth.functions'
+import { COMPENSATION_LABELS } from './compensation'
+import type { Compensation } from './compensation'
 
 
 /**
@@ -25,6 +27,7 @@ type LocationInput = {
     description: string
     address: string
     type: string
+    compensation: Compensation
     latitude: number
     longitude: number
     releaseDate: string
@@ -51,6 +54,10 @@ function validateLocation(data: LocationInput) {
 
     if (!type || type.length > 100) {
         throw new Error('Location type is required (max 100 characters).')
+    }
+
+    if (!Object.hasOwn(COMPENSATION_LABELS, data.compensation)) {
+        throw new Error('Choose a valid compensation type.')
     }
 
     if (
@@ -87,6 +94,7 @@ function validateLocation(data: LocationInput) {
         description: data.description.trim() || null,
         address: data.address.trim() || null,
         type,
+        compensation: data.compensation,
         latitude: data.latitude,
         longitude: data.longitude,
         releaseDate,

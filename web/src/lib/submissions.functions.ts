@@ -8,12 +8,7 @@ import { and, desc, eq, lte } from 'drizzle-orm'
 import { getDb } from '#/db'
 import { locations, submissions, tripLocations } from '#/db/schema'
 import { requireSession } from './auth.functions'
-import {
-  recordPosition,
-  getTripReward,
-  SNAPSHOT_TRIP_LOCATION_SQL,
-  validateTripPosition,
-} from './trips'
+import { recordPosition, getTripReward, validateTripPosition } from './trips'
 import { reserveUploadAttempt } from './upload-rate-limit'
 import {
   MAX_PHOTO_BYTES,
@@ -108,20 +103,7 @@ export const submitPhoto = createServerFn({ method: 'POST' })
         photoKey: key,
         photoType: form.photo.type as AllowedPhotoType,
       })
-      if (form.tripId) {
-        // Snapshot mileage and save the submission together; retries keep the first snapshot.
-        const query = insert.toSQL()
-        await env.DB.batch([
-          env.DB.prepare(SNAPSHOT_TRIP_LOCATION_SQL).bind(
-            form.tripId,
-            form.locationId,
-            context.uploadUserId,
-          ),
-          env.DB.prepare(query.sql).bind(...query.params),
-        ])
-      } else {
-        await insert
-      }
+      await insert
     } catch (error) {
       await env.SUBMISSIONS_BUCKET.delete(key).catch(() => undefined)
       throw error

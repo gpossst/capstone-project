@@ -198,9 +198,12 @@ test('upload proximity, validation, ownership, private R2 photos and account his
   })
   assert.equal(account.status, 200)
   const html = await account.text()
-  assert.ok(html.includes('Your submissions'))
-  assert.ok(html.includes(location.name))
-  assert.ok(html.includes('pending'))
+  // The root location gate renders before client-side permission is granted.
+  assert.ok(html.includes('Location is required'))
+  const accountHistory = (await serverFunction('getMySubmissions', cookie))
+    .result
+  assert.equal(accountHistory[0].locationName, location.name)
+  assert.equal(accountHistory[0].status, 'pending')
 })
 
 test('authentication runs before validation, including forged and revoked sessions', async () => {
@@ -353,7 +356,54 @@ test('markers follow the current user’s statuses and allow repeated rejected s
   assert.equal(history.filter((row) => row.status === 'accepted').length, 1)
 })
 
-test('trip mileage is linked to the upload and awarded only after acceptance', async () => {
+test('an unfinished trip resumes and can be canceled without GPS before starting another', async () => {
+  const location = await releasedLocation()
+  const cookie = await signup()
+  const other = await signup()
+  const tripFn = (name, owner = cookie, data, method) =>
+    serverFunction(name, owner, data, 'trips', method)
+  const position = {
+    locationId: location.id,
+    latitude: location.latitude - 0.01,
+    longitude: location.longitude,
+    accuracy: 5,
+  }
+  const started = await tripFn('startTrip', cookie, position)
+  assert.equal(started.status, 200)
+  const tripId = started.result.id
+  assert.equal((await tripFn('getActiveTrip')).result.id, tripId)
+  assert.equal((await tripFn('startTrip', cookie, position)).result.id, tripId)
+
+  assert.equal((await tripFn('endTrip', '', undefined, 'POST')).status, 401)
+  await tripFn('endTrip', other, undefined, 'POST')
+  assert.equal((await tripFn('getActiveTrip')).result.id, tripId)
+  const upload = await serverFunction(
+    'submitPhoto',
+    cookie,
+    uploadForm(location, { tripId }),
+  )
+  assert.equal(upload.status, 200)
+  assert.ok(upload.result.points > 0)
+  // Canceling needs only the session, with no location payload.
+  assert.equal((await tripFn('endTrip', cookie, undefined, 'POST')).status, 200)
+  assert.equal((await tripFn('getActiveTrip')).result, null)
+  assert.equal(
+    (await serverFunction('getMySubmissions', cookie)).result[0].tripId,
+    tripId,
+  )
+  reviewSubmission(upload.result.id, 'accepted')
+  assert.equal((await tripFn('getMyPoints')).result, upload.result.points)
+  assert.equal((await tripFn('endTrip', cookie, undefined, 'POST')).status, 200)
+  assert.ok(
+    (await tripFn('recordTripPosition', cookie, { ...position, tripId })).error,
+  )
+  const restarted = await tripFn('startTrip', cookie, position)
+  assert.equal(restarted.status, 200)
+  assert.notEqual(restarted.result.id, tripId)
+  assert.equal(restarted.result.distance_meters, 0)
+})
+
+test('the starting quote survives a detour and is awarded only after acceptance', async () => {
   const location = await releasedLocation()
   const cookie = await signup()
   const other = await signup()
@@ -362,6 +412,7 @@ test('trip mileage is linked to the upload and awarded only after acceptance', a
   assert.equal((await tripFn('getMyPoints', '')).status, 401)
   assert.equal((await tripFn('getMyPoints')).result, 0)
   const started = await tripFn('startTrip', cookie, {
+    locationId: location.id,
     latitude: location.latitude - 0.01,
     longitude: location.longitude,
     accuracy: 5,
@@ -371,7 +422,7 @@ test('trip mileage is linked to the upload and awarded only after acceptance', a
   const tripId = started.result.id
   const fix = {
     tripId,
-    latitude: location.latitude - 0.005,
+    latitude: location.latitude - 0.02,
     longitude: location.longitude,
     accuracy: 5,
   }
@@ -384,7 +435,8 @@ test('trip mileage is linked to the upload and awarded only after acceptance', a
     { tripId, locationId: location.id },
     'GET',
   )
-  assert.equal(preview.result.points, 34)
+  assert.equal(preview.result.points, 69)
+  assert.equal(started.result.quote.points, 69)
   assert.ok(
     (
       await tripFn(
@@ -413,16 +465,12 @@ test('trip mileage is linked to the upload and awarded only after acceptance', a
   const pendingAccount = await (
     await fetch(`${origin}/account`, { headers: { Cookie: cookie } })
   ).text()
-  assert.ok(
-    pendingAccount
-      .replace(/<!--.*?-->/gs, '')
-      .includes('69 points awaiting approval'),
-  )
-  assert.ok(pendingAccount.includes('Your visited places will appear here'))
-  assert.equal(
-    (await serverFunction('getMySubmissions', cookie)).result[0].tripId,
-    tripId,
-  )
+  assert.ok(pendingAccount.includes('Location is required'))
+  const pendingHistory = (await serverFunction('getMySubmissions', cookie))
+    .result
+  assert.equal(pendingHistory[0].tripId, tripId)
+  assert.equal(pendingHistory[0].points, 69)
+  assert.equal(pendingHistory[0].status, 'pending')
   assert.equal((await tripFn('getMyPoints')).result, 0)
   reviewSubmission(upload.result.id, 'accepted')
   assert.equal((await tripFn('getMyPoints')).result, 69)
@@ -442,17 +490,15 @@ test('trip mileage is linked to the upload and awarded only after acceptance', a
   const account = await (
     await fetch(`${origin}/account`, { headers: { Cookie: cookie } })
   ).text()
-  assert.ok(account.replace(/<!--.*?-->/gs, '').includes('69 points earned'))
-  const visited = account.match(
-    /<section[^>]+aria-labelledby="visited-title"[^>]*>([\s\S]*?)<\/section>/,
-  )?.[1]
-  assert.ok(visited, 'Profile contains a visited places section')
-  assert.equal(
-    visited.split(location.name).length - 1,
-    1,
-    'Repeated accepted photos list the place once',
+  assert.ok(account.includes('Location is required'))
+  const acceptedHistory = (await serverFunction('getMySubmissions', cookie))
+    .result
+  assert.equal(acceptedHistory.length, 2)
+  assert.ok(
+    acceptedHistory.every(
+      (row) => row.points === 69 && row.status === 'accepted',
+    ),
   )
-  assert.ok(visited.replace(/<!--.*?-->/gs, '').includes('69 points earned'))
   const leaderboard = await serverFunction(
     'getLeaderboard',
     '',
@@ -482,14 +528,8 @@ test('trip mileage is linked to the upload and awarded only after acceptance', a
   assert.equal(profile.result.points, 69)
   const publicPage = await fetch(`${origin}/users/${userId}`)
   assert.equal(publicPage.status, 200)
-  assert.ok(
-    (await publicPage.text())
-      .replace(/<!--.*?-->/gs, '')
-      .includes('69 points earned'),
-  )
+  assert.ok((await publicPage.text()).includes('Location is required'))
   const leaderboardPage = await (await fetch(`${origin}/leaderboard`)).text()
-  for (const row of leaderboard.result) {
-    assert.ok(leaderboardPage.includes(`/users/${row.id}`))
-  }
+  assert.ok(leaderboardPage.includes('Location is required'))
   assert.equal((await fetch(`${origin}/users/missing-user`)).status, 404)
 })

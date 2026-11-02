@@ -7,6 +7,8 @@ import {
   useRouter,
 } from '@tanstack/react-router'
 import { getSession } from '#/lib/auth.functions'
+import { COMPENSATION_LABELS } from '#/lib/compensation'
+import type { Compensation } from '#/lib/compensation'
 import {
   createAdminLocation,
   getAdminLocations,
@@ -62,6 +64,7 @@ type LocationForm = {
   description: string
   address: string
   type: string
+  compensation: Compensation
   latitude: string
   longitude: string
   releaseDate: string
@@ -74,6 +77,7 @@ function emptyForm(): LocationForm {
     description: '',
     address: '',
     type: 'location',
+    compensation: 'points',
     latitude: '',
     longitude: '',
     releaseDate: '',
@@ -93,6 +97,7 @@ function formFromLocation(location: LocationRecord): LocationForm {
     description: location.description ?? '',
     address: location.address ?? '',
     type: location.type,
+    compensation: location.compensation,
     latitude: String(location.latitude),
     longitude: String(location.longitude),
     releaseDate: localDate.toISOString().slice(0, 16),
@@ -116,7 +121,10 @@ function AdminLocationsPage() {
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
 
-  function updateField(field: keyof LocationForm, value: string) {
+  function updateField(
+    field: Exclude<keyof LocationForm, 'compensation'>,
+    value: string,
+  ) {
     setForm((previous) => ({
       ...previous,
       [field]: value,
@@ -178,6 +186,7 @@ function AdminLocationsPage() {
         description: form.description,
         address: form.address,
         type: form.type,
+        compensation: form.compensation,
         latitude: Number(form.latitude),
         longitude: Number(form.longitude),
         releaseDate: new Date(form.releaseDate).toISOString(),
@@ -287,13 +296,7 @@ function AdminLocationsPage() {
           <p>No locations have been created yet.</p>
         ) : (
           <div style={{ overflowX: 'auto' }}>
-            <table
-              style={{
-                width: '100%',
-                borderCollapse: 'collapse',
-                textAlign: 'left',
-              }}
-            >
+            <table>
               <thead>
                 <tr>
                   <th scope="col">Name</th>
@@ -393,6 +396,26 @@ function AdminLocationsPage() {
               />
             </div>
 
+            <div>
+              <label htmlFor="location-compensation">Compensation</label>
+              <select
+                id="location-compensation"
+                value={form.compensation}
+                onChange={(e) =>
+                  setForm((previous) => ({
+                    ...previous,
+                    compensation: e.target.value as Compensation,
+                  }))
+                }
+              >
+                {Object.entries(COMPENSATION_LABELS).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
             {/* Interactive map coordinate picker */}
             <AdminLocationMap
               key={editingId ?? 'new'}
@@ -452,13 +475,7 @@ function AdminLocationsPage() {
 
             {error && <p role="alert">{error}</p>}
 
-            <div
-              style={{
-                display: 'flex',
-                gap: '1rem',
-                marginTop: '1rem',
-              }}
-            >
+            <div>
               <button type="submit" disabled={saving}>
                 {saving ? 'Saving...' : 'Save Location'}
               </button>

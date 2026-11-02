@@ -90,8 +90,8 @@ export function AdminLocationMap({
       // Create a circular selection marker.
       const marker = L.circleMarker(center, {
         radius: 9,
-        color: '#173f44',
-        fillColor: '#4a9a9f',
+        color: '#861f41',
+        fillColor: '#e5751f',
         fillOpacity: 0.9,
         weight: 3,
       })

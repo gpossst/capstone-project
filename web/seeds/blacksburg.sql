@@ -1,5 +1,6 @@
 -- Fictional sample locations with coordinates around Blacksburg, Virginia.
--- Safe to rerun: existing matching sample locations are left untouched.
+-- Safe to rerun: existing matching sample locations are not duplicated, and
+-- only their compensation is reset below.
 WITH samples(name, description, latitude, longitude) AS (
   VALUES
     ('Downtown Discovery', 'Sample location near central Blacksburg.', 37.2296, -80.4139),
@@ -20,3 +21,10 @@ WHERE NOT EXISTS (
   SELECT 1 FROM locations
   WHERE locations.name = samples.name AND locations.type = 'sample'
 );
+
+UPDATE locations SET compensation = CASE
+  WHEN name IN ('Downtown Discovery', 'Southside Stop', 'Northeast Lookout') THEN 'money'
+  WHEN name IN ('Campus Corner', 'East End Explorer', 'Southwest Adventure') THEN 'keychain'
+  ELSE 'points'
+END
+WHERE type = 'sample';

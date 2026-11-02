@@ -5,7 +5,8 @@ import {
   POINTS_TOTAL_SQL,
   getTripReward,
   recordPosition,
-  validateTripPosition,
+  quoteTripDestination,
+  validateTripStart,
   validateTripUpdate,
 } from './trips'
 
@@ -13,34 +14,47 @@ export const getActiveTrip = createServerFn({ method: 'GET' }).handler(
   async () => {
     const session = await requireSession()
     return env.DB.prepare(
-      'SELECT id, distance_meters FROM trips WHERE user_id = ? AND ended_at IS NULL',
+      'SELECT id, distance_meters, destination_id FROM trips WHERE user_id = ? AND ended_at IS NULL',
     )
       .bind(session.user.id)
-      .first<{ id: string; distance_meters: number }>()
+      .first<{
+        id: string
+        distance_meters: number
+        destination_id: number | null
+      }>()
   },
 )
 
 export const startTrip = createServerFn({ method: 'POST' })
-  .validator(validateTripPosition)
+  .validator(validateTripStart)
   .handler(async ({ data }) => {
     const session = await requireSession()
     await env.DB.prepare(
-      `INSERT INTO trips (id, user_id, latitude, longitude, created_at)
-      VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+      `INSERT INTO trips (id, user_id, latitude, longitude, accuracy, created_at)
+      VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
     )
       .bind(
         crypto.randomUUID(),
         session.user.id,
         data.latitude,
         data.longitude,
+        data.accuracy,
         Date.now(),
       )
       .run()
-    return env.DB.prepare(
+    const active = await env.DB.prepare(
       'SELECT id, distance_meters FROM trips WHERE user_id = ? AND ended_at IS NULL',
     )
       .bind(session.user.id)
       .first<{ id: string; distance_meters: number }>()
+    if (!active) throw new Error('Unable to start trip. Try again.')
+    const quote = await quoteTripDestination(
+      env.DB,
+      session.user.id,
+      active.id,
+      data,
+    )
+    return { ...active, destination_id: data.locationId, quote }
   })
 
 export const recordTripPosition = createServerFn({ method: 'POST' })

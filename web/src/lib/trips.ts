@@ -2,7 +2,11 @@ import { distanceMeters, validateCoordinates } from './submissions'
 
 export const METERS_PER_POINT = 1609.344 / 100
 
-export function validateTripPosition(value: unknown) {
+export function estimatePoints(meters: number) {
+  return Math.floor(meters / METERS_PER_POINT + 0.000000001)
+}
+
+export function validateTripPosition(value: unknown, maxAccuracy = 100) {
   const data = value as
     | {
         latitude?: unknown
@@ -17,13 +21,30 @@ export function validateTripPosition(value: unknown) {
     typeof data.accuracy !== 'number' ||
     !Number.isFinite(data.accuracy) ||
     data.accuracy < 0 ||
-    data.accuracy > 100
+    data.accuracy > maxAccuracy
   ) {
     throw new Error(
-      'A GPS fix accurate to within 100 meters is required for trips.',
+      `A GPS fix accurate to within ${maxAccuracy} meters is required for trips.`,
     )
   }
   return data as { latitude: number; longitude: number; accuracy: number }
+}
+
+export function validateTripStart(value: unknown) {
+  const position = validateTripPosition(value, 1000)
+  const locationId = (value as { locationId?: unknown }).locationId
+  if (
+    typeof locationId !== 'number' ||
+    !Number.isSafeInteger(locationId) ||
+    locationId <= 0
+  )
+    throw new Error('Invalid destination.')
+  return {
+    latitude: position.latitude,
+    longitude: position.longitude,
+    accuracy: position.accuracy,
+    locationId,
+  }
 }
 
 export function validateTripUpdate(value: unknown) {
@@ -52,28 +73,57 @@ export const PUBLIC_USERS_SQL = `
 export const LEADERBOARD_SQL = `${PUBLIC_USERS_SQL}
   ORDER BY points DESC, u.name COLLATE NOCASE ASC, u.id ASC LIMIT 10`
 
-export const SNAPSHOT_TRIP_LOCATION_SQL = `
+// Freeze a destination quote at start; retries cannot replace it with a larger quote.
+export const QUOTE_TRIP_LOCATION_SQL = `
   INSERT INTO trip_locations (trip_id, location_id, distance_meters, cumulative_meters, points)
-  SELECT id, ?2,
-    distance_meters - COALESCE((SELECT MAX(cumulative_meters) FROM trip_locations WHERE trip_id = ?1), 0),
-    distance_meters,
-    CAST((distance_meters - COALESCE((SELECT MAX(cumulative_meters) FROM trip_locations WHERE trip_id = ?1), 0)) / ${METERS_PER_POINT} + 0.000000001 AS INTEGER)
-  FROM trips WHERE id = ?1 AND user_id = ?3
+  SELECT id, ?2, ?4, 0, ?5 FROM trips
+  WHERE id = ?1 AND user_id = ?3 AND ended_at IS NULL
+    AND NOT EXISTS (SELECT 1 FROM submissions WHERE trip_id = ?1 AND location_id = ?2 AND user_id = ?3)
   ON CONFLICT(trip_id, location_id) DO NOTHING`
 
-export const SUBMISSION_REWARD_SQL = `
-  WITH mileage AS (
-    SELECT COALESCE(tl.distance_meters, t.distance_meters - COALESCE(
-      (SELECT MAX(cumulative_meters) FROM trip_locations WHERE trip_id = t.id), 0
-    )) AS distance_meters, tl.points AS saved_points
-    FROM trips t LEFT JOIN trip_locations tl ON tl.trip_id = t.id AND tl.location_id = ?3
-    WHERE t.id = ?1 AND t.user_id = ?2
+export async function quoteTripDestination(
+  db: D1Database,
+  userId: string,
+  tripId: string,
+  position: ReturnType<typeof validateTripStart>,
+) {
+  const location = await db
+    .prepare(
+      'SELECT latitude, longitude FROM locations WHERE id = ? AND release_date <= ?',
+    )
+    .bind(position.locationId, Date.now())
+    .first<{ latitude: number; longitude: number }>()
+  if (!location) throw new Error('Location is unavailable.')
+  const meters = distanceMeters(
+    position.latitude,
+    position.longitude,
+    location.latitude,
+    location.longitude,
   )
-  SELECT distance_meters,
-    COALESCE(saved_points, CAST(distance_meters / ${METERS_PER_POINT} + 0.000000001 AS INTEGER)) AS points,
+  await db
+    .prepare(QUOTE_TRIP_LOCATION_SQL)
+    .bind(tripId, position.locationId, userId, meters, estimatePoints(meters))
+    .run()
+  const reward = await getTripReward(db, userId, tripId, position.locationId)
+  if (!reward.quoted)
+    throw new Error('Trip is unavailable. Start a trip and try again.')
+  await db
+    .prepare(
+      'UPDATE trips SET destination_id = ? WHERE id = ? AND user_id = ? AND ended_at IS NULL',
+    )
+    .bind(position.locationId, tripId, userId)
+    .run()
+  return reward
+}
+
+export const SUBMISSION_REWARD_SQL = `
+  SELECT COALESCE(tl.distance_meters, 0) AS distance_meters,
+    COALESCE(tl.points, 0) AS points,
+    tl.trip_id IS NOT NULL AS quoted,
     EXISTS(SELECT 1 FROM submissions WHERE trip_id = ?1 AND user_id = ?2
       AND location_id = ?3 AND status = 'accepted') AS already_earned
-  FROM mileage`
+  FROM trips t LEFT JOIN trip_locations tl ON tl.trip_id = t.id AND tl.location_id = ?3
+  WHERE t.id = ?1 AND t.user_id = ?2`
 
 export async function getTripReward(
   db: D1Database,
@@ -87,6 +137,7 @@ export async function getTripReward(
     .first<{
       distance_meters: number
       points: number
+      quoted: number
       already_earned: number
     }>()
   if (!reward) throw new Error('Trip is unavailable. Refresh and try again.')
@@ -94,6 +145,7 @@ export async function getTripReward(
     points: reward.already_earned ? 0 : reward.points,
     distanceMeters: reward.distance_meters,
     alreadyEarned: Boolean(reward.already_earned),
+    quoted: Boolean(reward.quoted),
   }
 }
 
@@ -142,6 +194,8 @@ export async function recordPosition(
         latitude: number
         longitude: number
         distance_meters: number
+        destination_id: number | null
+        accuracy: number
         version: number
       }>()
     if (!trip) throw new Error('Start a trip before recording mileage.')
@@ -152,17 +206,20 @@ export async function recordPosition(
       data.longitude,
     )
     // Ignore fixes inside their accuracy radius to limit stationary GPS drift.
-    if (distance < Math.max(5, data.accuracy)) return trip
+    if (trip.accuracy <= 100 && distance < Math.max(5, data.accuracy))
+      return trip
     const updated = await db
       .prepare(
         `UPDATE trips SET latitude = ?, longitude = ?,
-      distance_meters = distance_meters + ?, version = version + 1
+      distance_meters = distance_meters + ?, accuracy = ?, version = version + 1
       WHERE id = ? AND user_id = ? AND version = ? AND ended_at IS NULL RETURNING *`,
       )
       .bind(
         data.latitude,
         data.longitude,
-        distance,
+        // A rough starting point is not evidence of distance traveled.
+        trip.accuracy > 100 ? 0 : distance,
+        data.accuracy,
         trip.id,
         userId,
         trip.version,

@@ -48,10 +48,11 @@ function Account() {
           <strong>{points.toLocaleString('en-US')} points earned</strong>
         </p>
         <p>
-          1 point per 0.01 mile, awarded once per trip and location after a
+          Points are fixed when you start a destination: 1 point per 0.01 mile
+          of straight-line distance. Awarded once per trip and location after a
           submission is accepted.
         </p>
-        <BetterAuthHeader />
+        <BetterAuthHeader showAccountLink={false} />
       </section>
       <section className="account-submissions" aria-labelledby="visited-title">
         <h2 id="visited-title" className="display-title">
@@ -128,7 +129,7 @@ function Account() {
                     {submission.status === 'rejected'
                       ? '0 points · photo not accepted'
                       : !submission.tripId
-                        ? '0 points · no trip mileage recorded'
+                        ? '0 points · no saved trip quote'
                         : submission.status === 'accepted'
                           ? `${(submission.points ?? 0).toLocaleString('en-US')} points for this trip and place`
                           : acceptedTrips.has(
