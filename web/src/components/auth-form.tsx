@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { Link, useRouter } from '@tanstack/react-router'
-import { MapPin } from 'lucide-react'
 import type { FormEvent } from 'react'
 import { authClient } from '#/lib/auth-client'
 
@@ -44,76 +43,82 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
   }
 
   return (
-    <main className="auth-page">
-      <Link to="/" className="auth-map-link">
-        <MapPin size={20} aria-hidden="true" /> Back to the map
-      </Link>
-      <section className="auth-panel" aria-labelledby="auth-title">
-        <h1 id="auth-title" className="display-title">
-          {signup ? 'Create your account' : 'Welcome back'}
-        </h1>
-        <p className="auth-description">
-          {signup
-            ? 'A place of your own, wherever you go.'
-            : 'Sign in to your account and keep exploring.'}
-        </p>
-        <form onSubmit={submit} className="auth-form" aria-busy={pending}>
-          <fieldset disabled={pending}>
-            {signup && (
+    <>
+      <nav className="page-nav" aria-label="Page">
+        <Link to="/">Back to the map</Link>
+      </nav>
+      <main className="auth-page">
+        <section className="auth-panel" aria-labelledby="auth-title">
+          <h1 id="auth-title" className="display-title">
+            {signup ? 'Create your account' : 'Welcome back'}
+          </h1>
+          <p className="auth-description">
+            {signup
+              ? 'A place of your own, wherever you go.'
+              : 'Sign in to your account and keep exploring.'}
+          </p>
+          <form onSubmit={submit} className="auth-form" aria-busy={pending}>
+            <fieldset disabled={pending}>
+              {signup && (
+                <label>
+                  Name
+                  <input
+                    name="name"
+                    autoComplete="name"
+                    required
+                    maxLength={100}
+                  />
+                </label>
+              )}
               <label>
-                Name
+                Email
                 <input
-                  name="name"
-                  autoComplete="name"
+                  name="email"
+                  type="email"
+                  autoComplete="email"
                   required
-                  maxLength={100}
+                  maxLength={254}
                 />
               </label>
-            )}
-            <label>
-              Email
-              <input
-                name="email"
-                type="email"
-                autoComplete="email"
-                required
-                maxLength={254}
-              />
-            </label>
-            <label>
-              Password
-              <input
-                name="password"
-                type="password"
-                autoComplete={signup ? 'new-password' : 'current-password'}
-                required
-                minLength={signup ? 12 : undefined}
-                maxLength={128}
-                aria-describedby={signup ? 'password-hint' : undefined}
-              />
-            </label>
-            {signup && (
-              <p id="password-hint" className="auth-hint">
-                Use at least 12 characters.
-              </p>
-            )}
-            {error && (
-              <p role="alert" className="auth-error">
-                {error}
-              </p>
-            )}
-            <button className="auth-button" type="submit">
-              {pending ? 'Please wait…' : signup ? 'Create account' : 'Sign in'}
-            </button>
-          </fieldset>
-        </form>
-        <p className="auth-switch">
-          {signup ? 'Already have an account? ' : 'New here? '}
-          <Link to={signup ? '/login' : '/signup'}>
-            {signup ? 'Sign in' : 'Create an account'}
-          </Link>
-        </p>
-      </section>
-    </main>
+              <label>
+                Password
+                <input
+                  name="password"
+                  type="password"
+                  autoComplete={signup ? 'new-password' : 'current-password'}
+                  required
+                  minLength={signup ? 12 : undefined}
+                  maxLength={128}
+                  aria-describedby={signup ? 'password-hint' : undefined}
+                />
+              </label>
+              {signup && (
+                <p id="password-hint" className="auth-hint">
+                  Use at least 12 characters.
+                </p>
+              )}
+              {error && (
+                <p role="alert" className="auth-error">
+                  {error}
+                </p>
+              )}
+              <button className="auth-button" type="submit">
+                {pending
+                  ? 'Please wait…'
+                  : signup
+                    ? 'Create account'
+                    : 'Sign in'}
+              </button>
+            </fieldset>
+          </form>
+          <p className="auth-switch">
+            {signup ? 'Already have an account? ' : 'New here? '}
+            <Link to={signup ? '/login' : '/signup'}>
+              {signup ? 'Sign in' : 'Create an account'}
+            </Link>
+          </p>
+        </section>
+      </main>
+    </>
   )
 }

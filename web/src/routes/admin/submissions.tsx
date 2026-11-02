@@ -83,88 +83,92 @@ function AdminDashboard() {
   }
 
   return (
-    <main className="submission-review-page">
-      <header className="admin-header">
-        <div>
-          <Link to="/">Back to the map</Link>
-          <h1>Submission review</h1>
-          <p>Review photo submissions from the map.</p>
-        </div>
+    <>
+      <nav className="page-nav" aria-label="Page">
+        <Link to="/">Back to the map</Link>
         <Link to="/admin">Admin dashboard</Link>
-      </header>
-      {error && (
-        <p role="alert" className="auth-error">
-          {error}
-        </p>
-      )}
-      <p role="status" className="admin-feedback">
-        {busy ? 'Saving changes…' : message}
-      </p>
-      <section aria-labelledby="admin-submissions-title">
-        <h2 id="admin-submissions-title">Submission review</h2>
-        <div className="admin-toolbar">
-          <label>
-            Status
-            <select
-              value={status}
-              onChange={(event) => setStatus(event.target.value)}
-            >
-              <option value="pending">Pending</option>
-              <option value="accepted">Accepted</option>
-              <option value="rejected">Rejected</option>
-              <option value="">All statuses</option>
-            </select>
-          </label>
-          <label>
-            Location
-            <select
-              value={locationId}
-              onChange={(event) => setLocationId(event.target.value)}
-            >
-              <option value="">All locations</option>
-              {data.locations.map((location) => (
-                <option key={location.id} value={location.id}>
-                  {location.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <p>
-            {filtered.length}{' '}
-            {filtered.length === 1 ? 'submission' : 'submissions'}
+      </nav>
+      <main className="submission-review-page">
+        <header className="admin-header">
+          <div>
+            <h1>Submission review</h1>
+            <p>Review photo submissions from the map.</p>
+          </div>
+        </header>
+        {error && (
+          <p role="alert" className="auth-error">
+            {error}
           </p>
-        </div>
-        {filtered.length === 0 ? (
-          <p className="admin-empty">
-            No submissions match these filters. Choose another status or
-            location to see more.
-          </p>
-        ) : (
-          <ul className="admin-submissions">
-            {filtered.map((submission) => (
-              <ReviewItem
-                key={submission.id}
-                submission={submission}
-                busy={busy}
-                onReview={(decision, reviewNote) =>
-                  mutate(
-                    () =>
-                      reviewSubmission({
-                        data: {
-                          id: submission.id,
-                          status: decision,
-                          reviewNote,
-                        },
-                      }),
-                    `Submission ${decision}.`,
-                  )
-                }
-              />
-            ))}
-          </ul>
         )}
-      </section>
-    </main>
+        <p role="status" className="admin-feedback">
+          {busy ? 'Saving changes…' : message}
+        </p>
+        <section aria-labelledby="admin-submissions-title">
+          <h2 id="admin-submissions-title">Submission review</h2>
+          <div className="admin-toolbar">
+            <label>
+              Status
+              <select
+                value={status}
+                onChange={(event) => setStatus(event.target.value)}
+              >
+                <option value="pending">Pending</option>
+                <option value="accepted">Accepted</option>
+                <option value="rejected">Rejected</option>
+                <option value="">All statuses</option>
+              </select>
+            </label>
+            <label>
+              Location
+              <select
+                value={locationId}
+                onChange={(event) => setLocationId(event.target.value)}
+              >
+                <option value="">All locations</option>
+                {data.locations.map((location) => (
+                  <option key={location.id} value={location.id}>
+                    {location.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p>
+              {filtered.length}{' '}
+              {filtered.length === 1 ? 'submission' : 'submissions'}
+            </p>
+          </div>
+          {filtered.length === 0 ? (
+            <p className="admin-empty">
+              No submissions match these filters. Choose another status or
+              location to see more.
+            </p>
+          ) : (
+            <ul className="admin-submissions">
+              {filtered.map((submission) => (
+                <ReviewItem
+                  key={submission.id}
+                  submission={submission}
+                  busy={busy}
+                  onReview={(decision, reviewNote) =>
+                    mutate(
+                      () =>
+                        reviewSubmission({
+                          data: {
+                            id: submission.id,
+                            status: decision,
+                            reviewNote,
+                          },
+                        }),
+                      `Submission ${decision}.`,
+                    )
+                  }
+                />
+              ))}
+            </ul>
+          )}
+        </section>
+      </main>
+    </>
   )
 }
 

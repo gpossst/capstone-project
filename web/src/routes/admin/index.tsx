@@ -55,64 +55,65 @@ function AdminDashboard() {
   const admin = Route.useLoaderData()
 
   return (
-    <main className="auth-page admin-page">
-      <Link to="/" className="auth-map-link">
-        Back to the map
-      </Link>
+    <>
+      <nav className="page-nav" aria-label="Page">
+        <Link to="/">Back to the map</Link>
+      </nav>
+      <main className="auth-page admin-page">
+        <section className="auth-panel">
+          <h1 className="display-title">Admin Dashboard</h1>
 
-      <section className="auth-panel">
-        <h1 className="display-title">Admin Dashboard</h1>
+          <p>Welcome to the Capstone administration panel.</p>
 
-        <p>Welcome to the Capstone administration panel.</p>
+          <p>
+            Signed in with administrator role: <strong>{admin.role}</strong>
+          </p>
+        </section>
 
-        <p>
-          Signed in with administrator role: <strong>{admin.role}</strong>
-        </p>
-      </section>
+        <section
+          className="account-submissions"
+          aria-labelledby="admin-management-title"
+        >
+          <h2 id="admin-management-title" className="display-title">
+            Management
+          </h2>
 
-      <section
-        className="account-submissions"
-        aria-labelledby="admin-management-title"
-      >
-        <h2 id="admin-management-title" className="display-title">
-          Management
-        </h2>
+          <div className="admin-sections">
+            {/* Location Management */}
+            <section className="auth-panel">
+              <h3>Locations</h3>
 
-        <div className="admin-sections">
-          {/* Location Management */}
-          <section className="auth-panel">
-            <h3>Locations</h3>
+              <p>
+                Create, edit, and delete map locations. Configure descriptions,
+                coordinates, and release dates.
+              </p>
 
-            <p>
-              Create, edit, and delete map locations. Configure descriptions,
-              coordinates, and release dates.
-            </p>
+              <Link to="/admin/locations">Manage Locations</Link>
+            </section>
 
-            <Link to="/admin/locations">Manage Locations</Link>
-          </section>
+            {/* Submission Management */}
+            <section className="auth-panel">
+              <h3>Submissions</h3>
 
-          {/* Submission Management */}
-          <section className="auth-panel">
-            <h3>Submissions</h3>
+              <p>
+                Review submitted photos, inspect their locations, and accept or
+                reject submissions.
+              </p>
 
-            <p>
-              Review submitted photos, inspect their locations, and accept or
-              reject submissions.
-            </p>
+              <Link to="/admin/submissions">Review submissions</Link>
+            </section>
 
-            <Link to="/admin/submissions">Review submissions</Link>
-          </section>
+            {/* User Management */}
+            <section className="auth-panel">
+              <h3>Users</h3>
 
-          {/* User Management */}
-          <section className="auth-panel">
-            <h3>Users</h3>
+              <p>View registered users and manage administrator permissions.</p>
 
-            <p>View registered users and manage administrator permissions.</p>
-
-            <p>Management tools coming soon.</p>
-          </section>
-        </div>
-      </section>
-    </main>
+              <p>Management tools coming soon.</p>
+            </section>
+          </div>
+        </section>
+      </main>
+    </>
   )
 }

@@ -30,61 +30,66 @@ export const Route = createFileRoute('/notifications')({
 function Notifications() {
   const notifications = Route.useLoaderData()
   return (
-    <main className="auth-page social-page">
-      <nav className="social-nav" aria-label="Navigation">
+    <>
+      <nav className="page-nav" aria-label="Page">
         <Link to="/">Back to the map</Link>
         <Link to="/account">Your account</Link>
       </nav>
-      <h1 className="display-title">Notifications</h1>
-      <p className="social-intro">
-        Updates on your photo submissions, newest first.
-      </p>
-      {notifications.length === 0 ? (
-        <p>
-          No notifications yet. When a submission is accepted or rejected,
-          you’ll see the decision here.
+      <main className="auth-page social-page">
+        <h1 className="display-title">Notifications</h1>
+        <p className="social-intro">
+          Updates on your photo submissions, newest first.
         </p>
-      ) : (
-        <ul className="submission-list">
-          {notifications.map((notification) => (
-            <li key={notification.id}>
-              <div>
-                <h2>
-                  Your submission for {notification.locationName} was{' '}
-                  {notification.status}.
-                </h2>
-                <span
-                  className={`submission-status submission-status-${notification.status}`}
-                >
-                  {notification.status}
-                </span>
-                <p>
-                  <time
-                    dateTime={new Date(notification.reviewedAt).toISOString()}
+        {notifications.length === 0 ? (
+          <p>
+            No notifications yet. When a submission is accepted or rejected,
+            you’ll see the decision here.
+          </p>
+        ) : (
+          <ul className="submission-list notifications-list">
+            {notifications.map((notification) => (
+              <li key={notification.id}>
+                <div>
+                  <h2>
+                    Your submission for {notification.locationName} was{' '}
+                    {notification.status}.
+                  </h2>
+                  <span
+                    className={`submission-status submission-status-${notification.status}`}
                   >
-                    {new Date(notification.reviewedAt).toLocaleString('en-US', {
-                      dateStyle: 'medium',
-                      timeStyle: 'short',
-                      timeZone: 'UTC',
-                    })}{' '}
-                    UTC
-                  </time>
-                </p>
-                {notification.reviewNote && (
-                  <p>Review note: {notification.reviewNote}</p>
-                )}
-                <a
-                  href={`/api/submissions/${notification.id}/photo`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  View your photo of {notification.locationName}
-                </a>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-    </main>
+                    {notification.status}
+                  </span>
+                  <p>
+                    <time
+                      dateTime={new Date(notification.reviewedAt).toISOString()}
+                    >
+                      {new Date(notification.reviewedAt).toLocaleString(
+                        'en-US',
+                        {
+                          dateStyle: 'medium',
+                          timeStyle: 'short',
+                          timeZone: 'UTC',
+                        },
+                      )}{' '}
+                      UTC
+                    </time>
+                  </p>
+                  {notification.reviewNote && (
+                    <p>Review note: {notification.reviewNote}</p>
+                  )}
+                  <a
+                    href={`/api/submissions/${notification.id}/photo`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    View your photo of {notification.locationName}
+                  </a>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </main>
+    </>
   )
 }

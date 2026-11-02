@@ -67,170 +67,176 @@ function Leaderboard() {
   }, [data.resetsAt, router])
 
   return (
-    <main className="auth-page leaderboard-page">
-      <nav aria-label="Leaderboard navigation" className="leaderboard-nav">
-        <Link to="/" className="auth-map-link">
-          Back to the map
-        </Link>
+    <>
+      <nav className="page-nav" aria-label="Page">
+        <Link to="/">Back to the map</Link>
         <Link to={data.signedIn ? '/account' : '/login'}>
           {data.signedIn ? 'Your account' : 'Sign in'}
         </Link>
       </nav>
-      <section
-        className="account-submissions"
-        aria-labelledby="leaderboard-title"
-      >
-        <h1 id="leaderboard-title" className="display-title">
-          Leaderboard
-        </h1>
-        <p>
-          Earn 1 point per completed 0.01 mile traveled while routing. Stop
-          routing, then submit a photo at your destination. Points are awarded
-          when an admin accepts it, once per location, in the week of approval.
-        </p>
-        <div
-          className="leaderboard-period"
-          role="group"
-          aria-label="Ranking period"
-        >
-          <button
-            type="button"
-            aria-pressed={period === 'weekly'}
-            onClick={() => setPeriod('weekly')}
-          >
-            This week
-          </button>
-          <button
-            type="button"
-            aria-pressed={period === 'allTime'}
-            onClick={() => setPeriod('allTime')}
-          >
-            All time
-          </button>
-        </div>
-        <p>
-          Week of {date(data.weekStart)}. Resets{' '}
-          <time dateTime={new Date(data.resetsAt).toISOString()}>
-            {date(data.resetsAt)} at 00:00 UTC
-          </time>
-          .
-        </p>
-        <p>
-          Weekly winners receive a permanent winner badge. Tied winners each
-          receive one.
-        </p>
+      <main className="auth-page leaderboard-page">
         <section
-          className="leaderboard-standing"
-          aria-labelledby="your-rank-title"
-          aria-live="polite"
+          className="account-submissions"
+          aria-labelledby="leaderboard-title"
         >
-          <h2 id="your-rank-title">
-            Your {period === 'weekly' ? 'weekly' : 'all-time'} standing
-          </h2>
-          {me ? (
-            <>
-              <p>
-                <strong>Rank #{me.rank}</strong> · {me.points} points
-              </p>
-              {me.targetName !== null && me.pointsNeeded !== null ? (
-                <p>
-                  {me.pointsNeeded} more{' '}
-                  {me.pointsNeeded === 1 ? 'point' : 'points'} to overtake{' '}
-                  {me.targetName}. That’s {(me.pointsNeeded / 100).toFixed(2)}{' '}
-                  more miles of accepted route distance.
-                </p>
-              ) : me.points > 0 ? (
-                <p>You’re in the lead. Keep exploring!</p>
+          <header className="leaderboard-header">
+            <h1 id="leaderboard-title" className="display-title">
+              Leaderboard
+            </h1>
+            <div
+              className="leaderboard-period"
+              role="group"
+              aria-label="Ranking period"
+            >
+              <button
+                type="button"
+                aria-pressed={period === 'weekly'}
+                onClick={() => setPeriod('weekly')}
+              >
+                This week
+              </button>
+              <button
+                type="button"
+                aria-pressed={period === 'allTime'}
+                onClick={() => setPeriod('allTime')}
+              >
+                All time
+              </button>
+            </div>
+          </header>
+          <dl className="leaderboard-summary">
+            <div className="leaderboard-summary-rank" aria-live="polite">
+              <dt>Your {period === 'weekly' ? 'weekly' : 'all-time'} rank</dt>
+              {me ? (
+                <>
+                  <dd>
+                    #{me.rank} · {me.points}{' '}
+                    {me.points === 1 ? 'point' : 'points'}
+                  </dd>
+                  <dd>
+                    {me.targetName !== null && me.pointsNeeded !== null
+                      ? `${me.pointsNeeded} more ${me.pointsNeeded === 1 ? 'point' : 'points'} (${(me.pointsNeeded / 100).toFixed(2)} mi) to overtake ${me.targetName}`
+                      : me.points > 0
+                        ? 'You’re in the lead'
+                        : 'Get your first photo accepted to start scoring'}
+                  </dd>
+                </>
               ) : (
-                <p>Get your first photo accepted to start scoring.</p>
+                <dd>
+                  <Link to="/login">Sign in</Link> to see your rank
+                </dd>
               )}
-            </>
-          ) : (
-            <p>
-              <Link to="/login">Sign in</Link> to see your rank and points
-              needed to move up.
-            </p>
-          )}
-        </section>
-        <table className="leaderboard-table">
-          <caption>
-            {period === 'weekly' ? 'This week’s' : 'All-time'} top 10
-            {me && me.position > 10 ? ' and your position' : ''}. Equal scores
-            share a rank.
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">Rank</th>
-              <th scope="col">Player</th>
-              <th scope="col">Points</th>
-            </tr>
-          </thead>
-          <tbody>
-            {ranking.top.map((entry) => (
-              <RankingRow
-                key={entry.userId}
-                entry={entry}
-                isYou={entry.userId === me?.userId}
-              />
-            ))}
-            {me && me.position > 10 && (
-              <>
-                <tr>
-                  <td colSpan={3} className="leaderboard-gap">
-                    …
-                  </td>
-                </tr>
-                <RankingRow entry={me} isYou />
-              </>
+            </div>
+            <div>
+              <dt>Week resets</dt>
+              <dd>
+                <time dateTime={new Date(data.resetsAt).toISOString()}>
+                  {date(data.resetsAt)}
+                </time>
+              </dd>
+              <dd>At 00:00 UTC</dd>
+            </div>
+            <div>
+              <dt>Latest {data.winners.length > 1 ? 'winners' : 'winner'}</dt>
+              {data.winners.length === 0 ? (
+                <dd>None yet</dd>
+              ) : (
+                <>
+                  <dd>
+                    {data.winners.map((winner) => winner.name).join(', ')}
+                  </dd>
+                  <dd>
+                    {data.winners[0].points} points · Week of{' '}
+                    {date(data.winners[0].weekStart)}
+                  </dd>
+                </>
+              )}
+            </div>
+            {data.signedIn && (
+              <div>
+                <dt>Your badges</dt>
+                <dd>{data.myRewards.length}</dd>
+                <dd>
+                  {data.myRewards.length === 0
+                    ? 'Finish a week in first place'
+                    : `Latest: week of ${date(data.myRewards[0].weekStart)}`}
+                </dd>
+              </div>
             )}
-          </tbody>
-        </table>
-        {ranking.top.length === 0 && (
-          <p>
-            No players yet. <Link to="/signup">Create an account</Link> to join.
-          </p>
-        )}
-        <section
-          className="leaderboard-rewards"
-          aria-labelledby="winners-title"
-        >
-          <h2 id="winners-title">Latest weekly winners</h2>
-          {data.winners.length === 0 ? (
+          </dl>
+          {ranking.top.length === 0 ? (
             <p>
-              The first badges will be awarded after a week with accepted
-              locations ends.
+              No players yet. <Link to="/signup">Create an account</Link> to
+              join.
             </p>
           ) : (
+            <table className="leaderboard-table">
+              <caption className="sr-only">
+                {period === 'weekly' ? 'This week’s' : 'All-time'} top 10
+                {me && me.position > 10 ? ' and your position' : ''}. Equal
+                scores share a rank.
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Rank</th>
+                  <th scope="col">Player</th>
+                  <th scope="col">Points</th>
+                </tr>
+              </thead>
+              <tbody>
+                {ranking.top.map((entry) => (
+                  <RankingRow
+                    key={entry.userId}
+                    entry={entry}
+                    isYou={entry.userId === me?.userId}
+                  />
+                ))}
+                {me && me.position > 10 && (
+                  <>
+                    <tr>
+                      <td colSpan={3} className="leaderboard-gap">
+                        …
+                      </td>
+                    </tr>
+                    <RankingRow entry={me} isYou />
+                  </>
+                )}
+              </tbody>
+            </table>
+          )}
+          {data.myRewards.length > 0 && (
+            <details className="leaderboard-details">
+              <summary>Your badge history</summary>
+              <ul>
+                {data.myRewards.map((reward) => (
+                  <li key={reward.weekStart}>
+                    {reward.reward} · Week of {date(reward.weekStart)} ·{' '}
+                    {reward.points} points
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+          <details className="leaderboard-details">
+            <summary>How scoring works</summary>
             <ul>
-              {data.winners.map((winner) => (
-                <li key={winner.userId}>
-                  {winner.name} · {winner.points} points · {winner.reward} for
-                  the week of {date(winner.weekStart)}
-                </li>
-              ))}
+              <li>
+                Earn 1 point per completed 0.01 mile traveled while routing.
+              </li>
+              <li>Stop routing, then submit a photo at your destination.</li>
+              <li>
+                Points are awarded when an admin accepts it, once per location,
+                in the week of approval.
+              </li>
+              <li>
+                Weekly winners receive a permanent badge. Tied winners each
+                receive one.
+              </li>
+              <li>Equal scores share a rank.</li>
             </ul>
-          )}
-          {data.signedIn && (
-            <>
-              <h2>Your rewards</h2>
-              {data.myRewards.length === 0 ? (
-                <p>
-                  Finish a week in first place to earn your first winner badge.
-                </p>
-              ) : (
-                <ul>
-                  {data.myRewards.map((reward) => (
-                    <li key={reward.weekStart}>
-                      {reward.reward} · Week of {date(reward.weekStart)} ·{' '}
-                      {reward.points} points
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </>
-          )}
+          </details>
         </section>
-      </section>
-    </main>
+      </main>
+    </>
   )
 }

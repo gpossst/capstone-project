@@ -37,130 +37,137 @@ function Account() {
       .map((submission) => submission.locationId),
   )
   return (
-    <main className="auth-page account-page">
-      <Link to="/" className="auth-map-link">
-        Back to the map
-      </Link>
-      <section className="auth-panel">
-        <h1 className="display-title">Your profile</h1>
-        <dl className="account-details">
-          <dt>Name</dt>
-          <dd>{user.name}</dd>
-          <dt>Email</dt>
-          <dd>{user.email}</dd>
-        </dl>
-        <VenmoEmailForm initialEmail={venmoEmail} />
-        <p>
-          <strong>{points.toLocaleString('en-US')} points earned</strong>
-        </p>
-        <p>
-          1 point per 0.01 mile of straight-line distance, fixed when you start
-          a destination. Awarded once per location after a submission is
-          accepted.
-        </p>
-        {isAdmin && (
+    <>
+      <nav className="page-nav" aria-label="Page">
+        <Link to="/">Back to the map</Link>
+      </nav>
+      <main className="auth-page account-page">
+        <section className="auth-panel">
+          <h1 className="display-title">Your profile</h1>
+          <dl className="account-details">
+            <dt>Name</dt>
+            <dd>{user.name}</dd>
+            <dt>Email</dt>
+            <dd>{user.email}</dd>
+          </dl>
+          <VenmoEmailForm initialEmail={venmoEmail} />
           <p>
-            <Link to="/admin">Admin dashboard</Link>
+            <strong>{points.toLocaleString('en-US')} points earned</strong>
           </p>
-        )}
-        <BetterAuthHeader showAccountLink={false} />
-        <p>
-          <Link to="/leaderboard">Your rank and weekly rewards</Link>
-        </p>
-        <p>
-          <Link to="/gallery" search={{ page: 1 }}>
-            Browse accepted images
-          </Link>
-        </p>
-      </section>
-      <section className="account-submissions" aria-labelledby="visited-title">
-        <h2 id="visited-title" className="display-title">
-          Places you’ve visited
-        </h2>
-        {visitedPlaces.length === 0 ? (
-          <p>Your visited places will appear here once a photo is accepted.</p>
-        ) : (
-          <ul className="submission-list">
-            {visitedPlaces.map((place) => (
-              <li key={place.id}>
-                <div>
-                  <h3>{place.name}</h3>
-                  <p>{place.points.toLocaleString('en-US')} points earned</p>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-      <section
-        className="account-submissions"
-        aria-labelledby="submissions-title"
-      >
-        <h2 id="submissions-title" className="display-title">
-          Your submissions
-        </h2>
-        {submissions.length === 0 ? (
           <p>
-            No submissions yet. <Link to="/">Visit a marker on the map</Link>{' '}
-            and upload a photo when you’re within 100 feet.
+            1 point per 0.01 mile of straight-line distance, fixed when you
+            start a destination. Awarded once per location after a submission is
+            accepted.
           </p>
-        ) : (
-          <ul className="submission-list">
-            {submissions.map((submission) => (
-              <li key={submission.id}>
-                <a
-                  href={`/api/submissions/${submission.id}/photo`}
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-label={`Open your photo of ${submission.locationName}`}
-                >
-                  <img
-                    src={`/api/submissions/${submission.id}/photo`}
-                    alt={`Your submission for ${submission.locationName}`}
-                    loading="lazy"
-                    width="112"
-                    height="112"
-                  />
-                </a>
-                <div>
-                  <h3>{submission.locationName}</h3>
-                  <span
-                    className={`submission-status submission-status-${submission.status}`}
+          {isAdmin && (
+            <p>
+              <Link to="/admin">Admin dashboard</Link>
+            </p>
+          )}
+          <BetterAuthHeader showAccountLink={false} />
+          <p>
+            <Link to="/leaderboard">Your rank and weekly rewards</Link>
+          </p>
+          <p>
+            <Link to="/gallery" search={{ page: 1 }}>
+              Browse accepted images
+            </Link>
+          </p>
+        </section>
+        <section
+          className="account-submissions"
+          aria-labelledby="visited-title"
+        >
+          <h2 id="visited-title" className="display-title">
+            Places you’ve visited
+          </h2>
+          {visitedPlaces.length === 0 ? (
+            <p>
+              Your visited places will appear here once a photo is accepted.
+            </p>
+          ) : (
+            <ul className="submission-list">
+              {visitedPlaces.map((place) => (
+                <li key={place.id}>
+                  <div>
+                    <h3>{place.name}</h3>
+                    <p>{place.points.toLocaleString('en-US')} points earned</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+        <section
+          className="account-submissions"
+          aria-labelledby="submissions-title"
+        >
+          <h2 id="submissions-title" className="display-title">
+            Your submissions
+          </h2>
+          {submissions.length === 0 ? (
+            <p>
+              No submissions yet. <Link to="/">Visit a marker on the map</Link>{' '}
+              and upload a photo when you’re within 100 feet.
+            </p>
+          ) : (
+            <ul className="submission-list">
+              {submissions.map((submission) => (
+                <li key={submission.id}>
+                  <a
+                    href={`/api/submissions/${submission.id}/photo`}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label={`Open your photo of ${submission.locationName}`}
                   >
-                    {submission.status}
-                  </span>
-                  <p>
-                    <time
-                      dateTime={new Date(submission.createdAt).toISOString()}
+                    <img
+                      src={`/api/submissions/${submission.id}/photo`}
+                      alt={`Your submission for ${submission.locationName}`}
+                      loading="lazy"
+                      width="112"
+                      height="112"
+                    />
+                  </a>
+                  <div>
+                    <h3>{submission.locationName}</h3>
+                    <span
+                      className={`submission-status submission-status-${submission.status}`}
                     >
-                      {new Date(submission.createdAt).toLocaleDateString(
-                        'en-US',
-                        {
-                          year: 'numeric',
-                          month: 'short',
-                          day: 'numeric',
-                          timeZone: 'UTC',
-                        },
-                      )}
-                    </time>
-                  </p>
-                  <p>
-                    {submission.status === 'rejected'
-                      ? '0 points · photo not accepted'
-                      : submission.status === 'accepted'
-                        ? `${(submission.awardedPoints ?? 0).toLocaleString('en-US')} points earned for this place`
-                        : acceptedTrips.has(submission.locationId)
-                          ? '0 additional points · already earned for this place'
-                          : `${submission.points.toLocaleString('en-US')} points awaiting approval`}
-                  </p>
-                  {submission.reviewNote && <p>{submission.reviewNote}</p>}
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-    </main>
+                      {submission.status}
+                    </span>
+                    <p>
+                      <time
+                        dateTime={new Date(submission.createdAt).toISOString()}
+                      >
+                        {new Date(submission.createdAt).toLocaleDateString(
+                          'en-US',
+                          {
+                            year: 'numeric',
+                            month: 'short',
+                            day: 'numeric',
+                            timeZone: 'UTC',
+                          },
+                        )}
+                      </time>
+                    </p>
+                    <p>
+                      {submission.status === 'rejected'
+                        ? '0 points · photo not accepted'
+                        : submission.status === 'accepted'
+                          ? `${(submission.awardedPoints ?? 0).toLocaleString('en-US')} points earned for this place`
+                          : acceptedTrips.has(submission.locationId)
+                            ? '0 additional points · already earned for this place'
+                            : `${submission.points.toLocaleString('en-US')} points awaiting approval`}
+                    </p>
+                    {submission.reviewNote && <p>{submission.reviewNote}</p>}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </main>
+    </>
   )
 }
 

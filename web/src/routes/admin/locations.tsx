@@ -253,247 +253,250 @@ function AdminLocationsPage() {
   }
 
   return (
-    <main className="auth-page admin-page admin-locations-page">
-      <Link to="/admin" className="auth-map-link">
-        Back to Admin Dashboard
-      </Link>
+    <>
+      <nav className="page-nav" aria-label="Page">
+        <Link to="/admin">Back to Admin Dashboard</Link>
+      </nav>
+      <main className="auth-page admin-page admin-locations-page">
+        <section className="auth-panel">
+          <h1 className="display-title">Location Management</h1>
 
-      <section className="auth-panel">
-        <h1 className="display-title">Location Management</h1>
+          <p>
+            Create and manage VT Bounty locations, including scheduled and
+            released challenges.
+          </p>
 
-        <p>
-          Create and manage VT Bounty locations, including scheduled and
-          released challenges.
-        </p>
+          <button type="button" onClick={startCreate}>
+            + Create Location
+          </button>
+        </section>
 
-        <button type="button" onClick={startCreate}>
-          + Create Location
-        </button>
-      </section>
-
-      {message && (
-        <p className="admin-location-message" role="status">
-          {message}
-        </p>
-      )}
-
-      {!showForm && error && (
-        <p className="admin-location-error" role="alert">
-          {error}
-        </p>
-      )}
-
-      {/* Location list */}
-      <section
-        className="account-submissions admin-location-list"
-        aria-labelledby="locations-title"
-      >
-        <h2 id="locations-title" className="display-title">
-          All Locations ({locations.length})
-        </h2>
-
-        {locations.length === 0 ? (
-          <p>No locations have been created yet.</p>
-        ) : (
-          <div style={{ overflowX: 'auto' }}>
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">Name</th>
-                  <th scope="col">Type</th>
-                  <th scope="col">Release Date</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Actions</th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {locations.map((location) => {
-                  const released =
-                    new Date(location.releaseDate).getTime() <= now
-
-                  return (
-                    <tr key={location.id}>
-                      <td>{location.name}</td>
-                      <td>{location.type}</td>
-                      <td>{new Date(location.releaseDate).toLocaleString()}</td>
-                      <td>{released ? 'Released' : 'Scheduled'}</td>
-
-                      <td>
-                        <div className="admin-location-actions">
-                          <button
-                            type="button"
-                            onClick={() => startEdit(location)}
-                          >
-                            Edit
-                          </button>
-
-                          <button
-                            type="button"
-                            className="admin-location-delete"
-                            onClick={() => void handleDelete(location)}
-                          >
-                            Delete
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
+        {message && (
+          <p className="admin-location-message" role="status">
+            {message}
+          </p>
         )}
-      </section>
 
-      {/* Location create/edit form */}
-      {showForm && (
-        <section className="auth-panel admin-location-form-panel">
-          {' '}
-          <h2 className="display-title">
-            {editingId === null ? 'Create Location' : 'Edit Location'}
+        {!showForm && error && (
+          <p className="admin-location-error" role="alert">
+            {error}
+          </p>
+        )}
+
+        {/* Location list */}
+        <section
+          className="account-submissions admin-location-list"
+          aria-labelledby="locations-title"
+        >
+          <h2 id="locations-title" className="display-title">
+            All Locations ({locations.length})
           </h2>
-          <form onSubmit={handleSubmit}>
-            <div>
-              <label htmlFor="location-name">Name</label>
-              <input
-                id="location-name"
-                required
-                maxLength={150}
-                value={form.name}
-                onChange={(e) => updateField('name', e.target.value)}
-              />
-            </div>
 
-            <div>
-              <label htmlFor="location-description">Description</label>
-              <textarea
-                id="location-description"
-                maxLength={2000}
-                value={form.description}
-                onChange={(e) => updateField('description', e.target.value)}
-              />
-            </div>
+          {locations.length === 0 ? (
+            <p>No locations have been created yet.</p>
+          ) : (
+            <div style={{ overflowX: 'auto' }}>
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Name</th>
+                    <th scope="col">Type</th>
+                    <th scope="col">Release Date</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Actions</th>
+                  </tr>
+                </thead>
 
-            <div>
-              <label htmlFor="location-address">Address</label>
-              <input
-                id="location-address"
-                maxLength={500}
-                value={form.address}
-                onChange={(e) => updateField('address', e.target.value)}
-              />
-            </div>
+                <tbody>
+                  {locations.map((location) => {
+                    const released =
+                      new Date(location.releaseDate).getTime() <= now
 
-            <div>
-              <label htmlFor="location-type">Type</label>
-              <input
-                id="location-type"
-                required
-                maxLength={100}
-                value={form.type}
-                onChange={(e) => updateField('type', e.target.value)}
-              />
-            </div>
+                    return (
+                      <tr key={location.id}>
+                        <td>{location.name}</td>
+                        <td>{location.type}</td>
+                        <td>
+                          {new Date(location.releaseDate).toLocaleString()}
+                        </td>
+                        <td>{released ? 'Released' : 'Scheduled'}</td>
 
-            <div>
-              <label htmlFor="location-compensation">Compensation</label>
-              <select
-                id="location-compensation"
-                value={form.compensation}
-                onChange={(e) =>
+                        <td>
+                          <div className="admin-location-actions">
+                            <button
+                              type="button"
+                              onClick={() => startEdit(location)}
+                            >
+                              Edit
+                            </button>
+
+                            <button
+                              type="button"
+                              className="admin-location-delete"
+                              onClick={() => void handleDelete(location)}
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
+        {/* Location create/edit form */}
+        {showForm && (
+          <section className="auth-panel admin-location-form-panel">
+            {' '}
+            <h2 className="display-title">
+              {editingId === null ? 'Create Location' : 'Edit Location'}
+            </h2>
+            <form onSubmit={handleSubmit}>
+              <div>
+                <label htmlFor="location-name">Name</label>
+                <input
+                  id="location-name"
+                  required
+                  maxLength={150}
+                  value={form.name}
+                  onChange={(e) => updateField('name', e.target.value)}
+                />
+              </div>
+
+              <div>
+                <label htmlFor="location-description">Description</label>
+                <textarea
+                  id="location-description"
+                  maxLength={2000}
+                  value={form.description}
+                  onChange={(e) => updateField('description', e.target.value)}
+                />
+              </div>
+
+              <div>
+                <label htmlFor="location-address">Address</label>
+                <input
+                  id="location-address"
+                  maxLength={500}
+                  value={form.address}
+                  onChange={(e) => updateField('address', e.target.value)}
+                />
+              </div>
+
+              <div>
+                <label htmlFor="location-type">Type</label>
+                <input
+                  id="location-type"
+                  required
+                  maxLength={100}
+                  value={form.type}
+                  onChange={(e) => updateField('type', e.target.value)}
+                />
+              </div>
+
+              <div>
+                <label htmlFor="location-compensation">Compensation</label>
+                <select
+                  id="location-compensation"
+                  value={form.compensation}
+                  onChange={(e) =>
+                    setForm((previous) => ({
+                      ...previous,
+                      compensation: e.target.value as Compensation,
+                    }))
+                  }
+                >
+                  {Object.entries(COMPENSATION_LABELS).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Interactive map coordinate picker */}
+              <AdminLocationMap
+                key={editingId ?? 'new'}
+                latitude={
+                  form.latitude.trim() === '' ? null : Number(form.latitude)
+                }
+                longitude={
+                  form.longitude.trim() === '' ? null : Number(form.longitude)
+                }
+                onSelect={(latitude, longitude) => {
                   setForm((previous) => ({
                     ...previous,
-                    compensation: e.target.value as Compensation,
+                    latitude: String(latitude),
+                    longitude: String(longitude),
                   }))
-                }
-              >
-                {Object.entries(COMPENSATION_LABELS).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Interactive map coordinate picker */}
-            <AdminLocationMap
-              key={editingId ?? 'new'}
-              latitude={
-                form.latitude.trim() === '' ? null : Number(form.latitude)
-              }
-              longitude={
-                form.longitude.trim() === '' ? null : Number(form.longitude)
-              }
-              onSelect={(latitude, longitude) => {
-                setForm((previous) => ({
-                  ...previous,
-                  latitude: String(latitude),
-                  longitude: String(longitude),
-                }))
-              }}
-            />
-
-            <div>
-              <label htmlFor="location-latitude">Latitude</label>
-              <input
-                id="location-latitude"
-                type="number"
-                required
-                step="any"
-                min={-90}
-                max={90}
-                value={form.latitude}
-                onChange={(e) => updateField('latitude', e.target.value)}
-              />
-            </div>
-
-            <div>
-              <label htmlFor="location-longitude">Longitude</label>
-              <input
-                id="location-longitude"
-                type="number"
-                required
-                step="any"
-                min={-180}
-                max={180}
-                value={form.longitude}
-                onChange={(e) => updateField('longitude', e.target.value)}
-              />
-            </div>
-
-            <div>
-              <label htmlFor="location-release">Release Date and Time</label>
-              <input
-                id="location-release"
-                type="datetime-local"
-                required
-                value={form.releaseDate}
-                onChange={(e) => updateField('releaseDate', e.target.value)}
-              />
-            </div>
-
-            {error && <p role="alert">{error}</p>}
-
-            <div>
-              <button type="submit" disabled={saving}>
-                {saving ? 'Saving...' : 'Save Location'}
-              </button>
-
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => {
-                  setShowForm(false)
-                  setError('')
                 }}
-              >
-                Cancel
-              </button>
-            </div>
-          </form>
-        </section>
-      )}
-    </main>
+              />
+
+              <div>
+                <label htmlFor="location-latitude">Latitude</label>
+                <input
+                  id="location-latitude"
+                  type="number"
+                  required
+                  step="any"
+                  min={-90}
+                  max={90}
+                  value={form.latitude}
+                  onChange={(e) => updateField('latitude', e.target.value)}
+                />
+              </div>
+
+              <div>
+                <label htmlFor="location-longitude">Longitude</label>
+                <input
+                  id="location-longitude"
+                  type="number"
+                  required
+                  step="any"
+                  min={-180}
+                  max={180}
+                  value={form.longitude}
+                  onChange={(e) => updateField('longitude', e.target.value)}
+                />
+              </div>
+
+              <div>
+                <label htmlFor="location-release">Release Date and Time</label>
+                <input
+                  id="location-release"
+                  type="datetime-local"
+                  required
+                  value={form.releaseDate}
+                  onChange={(e) => updateField('releaseDate', e.target.value)}
+                />
+              </div>
+
+              {error && <p role="alert">{error}</p>}
+
+              <div>
+                <button type="submit" disabled={saving}>
+                  {saving ? 'Saving...' : 'Save Location'}
+                </button>
+
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => {
+                    setShowForm(false)
+                    setError('')
+                  }}
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          </section>
+        )}
+      </main>
+    </>
   )
 }
