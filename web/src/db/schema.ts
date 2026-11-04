@@ -109,14 +109,6 @@ export const rateLimit = sqliteTable('rate_limit', {
   lastRequest: integer('last_request').notNull(),
 })
 
-export const todos = sqliteTable('todos', {
-  id: integer({ mode: 'number' }).primaryKey({ autoIncrement: true }),
-  title: text().notNull(),
-  createdAt: integer('created_at', { mode: 'timestamp' }).default(
-    sql`(unixepoch())`,
-  ),
-})
-
 export const locations = sqliteTable(
   'locations',
   {
@@ -151,36 +143,6 @@ export const locations = sqliteTable(
       'locations_longitude_check',
       sql`${table.longitude} BETWEEN -180 AND 180`,
     ),
-  ],
-)
-
-export const locationVisits = sqliteTable(
-  'location_visits',
-  {
-    id: integer({ mode: 'number' }).primaryKey({ autoIncrement: true }),
-    locationId: integer('location_id')
-      .notNull()
-      .references(() => locations.id, { onDelete: 'cascade' }),
-    userId: text('user_id')
-      .notNull()
-      .references(() => user.id, { onDelete: 'cascade' }),
-    visited: integer('visited', { mode: 'boolean' }).notNull().default(false),
-    visitedAt: timestamp('visited_at'),
-    createdAt: timestamp('created_at')
-      .notNull()
-      .$defaultFn(() => new Date()),
-    updatedAt: timestamp('updated_at')
-      .notNull()
-      .$defaultFn(() => new Date())
-      .$onUpdate(() => new Date()),
-  },
-  (table) => [
-    uniqueIndex('location_visits_user_location_idx').on(
-      table.userId,
-      table.locationId,
-    ),
-    index('location_visits_location_id_idx').on(table.locationId),
-    check('location_visits_visited_check', sql`${table.visited} IN (0, 1)`),
   ],
 )
 

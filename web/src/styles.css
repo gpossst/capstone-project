@@ -474,6 +474,36 @@ button:disabled {
   right: 1rem;
   padding: 0.25rem 0.75rem 0.25rem 0.25rem;
 }
+.map-account-link svg {
+  display: none;
+}
+@media (max-width: 600px) {
+  /* One row of icons so the bar never wraps over the zoom controls. */
+  .map-account {
+    top: 0.625rem;
+    right: 0.625rem;
+    flex-wrap: nowrap;
+    gap: 0;
+    padding: 0.25rem;
+  }
+  .map-account .map-icon-button,
+  .map-account-link {
+    width: 40px;
+    height: 40px;
+  }
+  .map-account-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--foreground);
+  }
+  .map-account-link svg {
+    display: block;
+  }
+  .map-account-link span {
+    display: none;
+  }
+}
 .map-location-status {
   bottom: max(2rem, env(safe-area-inset-bottom));
   left: 1rem;

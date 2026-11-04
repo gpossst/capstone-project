@@ -78,6 +78,13 @@
       "when": 1793648664275,
       "tag": "0010_trip_destinations",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1793751311678,
+      "tag": "0011_drop_unused_tables",
+      "breakpoints": true
     }
   ]
 }

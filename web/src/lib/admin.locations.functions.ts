@@ -4,7 +4,6 @@ import { and, asc, eq, notExists } from 'drizzle-orm'
 import { getDb } from '#/db'
 import {
     locations,
-    locationVisits,
     submissions,
     tripLocations,
     pointAwards,
@@ -189,7 +188,6 @@ export const updateAdminLocation = createServerFn({
  * To protect important research and application data,
  * a location cannot be deleted if it has:
  * - User photo submissions
- * - Recorded location visits
  * - Associated trip-location records
  *
  * The related-record checks are included directly in the
@@ -235,14 +233,6 @@ export const deleteAdminLocation = createServerFn({
                             .where(eq(routeSessions.locationId, locations.id)),
                     ),
 
-                    // Protect recorded user visits.
-                    notExists(
-                        db
-                            .select({ id: locationVisits.id })
-                            .from(locationVisits)
-                            .where(eq(locationVisits.locationId, locations.id)),
-                    ),
-
                     // Protect historical trip-location records.
                     notExists(
                         db
@@ -259,7 +249,7 @@ export const deleteAdminLocation = createServerFn({
         if (!deleted) {
             throw new Error(
                 'Location could not be deleted. It may not exist ' +
-                'or may have associated submissions, visits, ' +
+                'or may have associated submissions, points, ' +
                 'or trip history.',
             )
         }

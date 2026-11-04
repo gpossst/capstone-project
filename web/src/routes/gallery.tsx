@@ -36,7 +36,7 @@ function Gallery() {
     <>
       <nav className="page-nav" aria-label="Page">
         <Link to="/">Back to the map</Link>
-        <Link to="/account">Your submissions</Link>
+        <Link to="/notifications">Your submissions</Link>
       </nav>
       <main className="gallery-page">
         <header className="gallery-header">

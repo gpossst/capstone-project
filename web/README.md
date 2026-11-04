@@ -31,7 +31,7 @@ Admins create locations and give each a release date in the admin app. Once a lo
 - [x] Validate photo types and sizes and store uploads privately in R2.
 - [x] Resize and compress photos before upload, preferring WebP with a JPEG fallback.
 - [x] Rate-limit each user to five upload attempts per ten minutes, including failed attempts.
-- [x] Show users their own photos, submission statuses, and review notes on `/account`.
+- [x] Show users their own photos, submission statuses, and review notes on `/notifications`.
 - [x] Test authentication, proximity, unreleased markers, private photo access, image optimization, and rate limiting.
 
 User submissions and admin review are implemented.
@@ -40,12 +40,12 @@ User submissions and admin review are implemented.
 
 - [x] Use submission statuses to determine which locations remain on each user's map: pending or accepted submissions hide the marker; rejected submissions allow it to return when no pending or accepted submission remains.
 - [x] Keep submission history and allow multiple rejected submissions for the same location.
-- [x] Show submission statuses and review notes on `/account`.
+- [x] Show submission statuses and review notes on `/notifications`.
 
 ### Cleanup and quality
 
 - [ ] Show `address` and `type` in popups; `getLocations` currently selects only name, description, and coordinates.
-- [ ] Drop the starter `todos` table.
+- [x] Drop the starter `todos` table.
 - [ ] Render TanStack devtools only in development (`__root.tsx` renders them unconditionally).
 - [ ] Email verification and password reset (needs an email provider).
 - [x] Tests: admin authorization (anonymous/non-admin requests get 401/403 from every admin data or mutation function), private photo access, review conflicts, and role revocation.
@@ -80,11 +80,11 @@ npm run db:generate
 npm run db:migrate:remote
 ```
 
-Commit the generated `drizzle/` SQL and metadata. D1 does not support interactive transactions; the Better Auth Drizzle adapter has transactions disabled. Existing starter `todos` schema is retained.
+Commit the generated `drizzle/` SQL and metadata. D1 does not support interactive transactions; the Better Auth Drizzle adapter has transactions disabled.
 
 `locations` stores a name, optional description and address, required latitude/longitude, a type (default `location`), and a required release date. Coordinates are decimal degrees, with database checks for valid ranges. Release dates and created/updated timestamps use UTC Unix milliseconds; Drizzle reads and writes them as JavaScript `Date` values. Created/updated timestamps are populated by Drizzle, so raw SQL inserts must supply them.
 
-`location_visits` stores each user's visit status separately, with one row per user/location, `visited` defaulting to false, and an optional `visitedAt` timestamp. A missing row also means unvisited. Set `visitedAt` when marking a location visited, and clear it when resetting the status. Deleting a user or location removes its associated visit records. Scope visit queries and updates to the authenticated user ID.
+Visits are not stored separately: a user has visited a location when they have at least one accepted submission for it (`confirmedVisitsSql` in `src/lib/social.ts`). Multiple accepted photos count as one visit.
 
 ## Cloudflare deployment
 
@@ -131,7 +131,7 @@ npm run db:seed:submissions -- you@example.com --remote
 npm run db:seed:submissions -- you@example.com
 ```
 
-Refresh `/account` to see six demo submissions: two pending, two accepted,
+Refresh `/notifications` to see six demo submissions: two pending, two accepted,
 and two rejected with review notes and labeled placeholder images.
 Completed demo trips award 232 accepted points and show 225 points awaiting
 approval. Pending/accepted locations disappear from that user's map; rejected
