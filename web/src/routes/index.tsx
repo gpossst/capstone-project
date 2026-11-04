@@ -3,7 +3,7 @@ import { Link, createFileRoute, useRouter } from '@tanstack/react-router'
 import type * as Leaflet from 'leaflet'
 import {
   Bell,
-  Images,
+  CircleUser,
   LayoutGrid,
   LocateFixed,
   Trophy,
@@ -739,15 +739,6 @@ function Home() {
         {session && (
           <>
             <Link
-              to="/account"
-              hash="submissions-title"
-              className="map-icon-button"
-              aria-label="View submissions"
-              title="View submissions"
-            >
-              <Images size={20} aria-hidden="true" />
-            </Link>
-            <Link
               to="/friends"
               search={{ q: '' }}
               className="map-icon-button"
@@ -767,7 +758,15 @@ function Home() {
           </>
         )}
         {session ? (
-          <Link to="/account">{session.user.name}</Link>
+          <Link
+            to="/account"
+            className="map-account-link"
+            aria-label={`Account: ${session.user.name}`}
+            title={`Account: ${session.user.name}`}
+          >
+            <CircleUser size={20} aria-hidden="true" />
+            <span aria-hidden="true">{session.user.name}</span>
+          </Link>
         ) : (
           <Link to="/login">Sign in</Link>
         )}

@@ -115,12 +115,11 @@ test('admin authorization, private photos and review decisions', async () => {
   const owner = await signup()
   const admin = await signup()
   assert.equal(
-    (await rpc('getMyNotifications', undefined, undefined, 'notifications'))
-      .status,
+    (await rpc('getMySubmissions', undefined, undefined, 'submissions')).status,
     401,
   )
   assert.deepEqual(
-    (await rpc('getMyNotifications', owner.cookie, undefined, 'notifications'))
+    (await rpc('getMySubmissions', owner.cookie, undefined, 'submissions'))
       .result,
     [],
   )
@@ -227,7 +226,7 @@ test('admin authorization, private photos and review decisions', async () => {
   )
   const dashboard = (await rpc('getAdminData', admin.cookie)).result
   const notifications = (
-    await rpc('getMyNotifications', owner.cookie, undefined, 'notifications')
+    await rpc('getMySubmissions', owner.cookie, undefined, 'submissions')
   ).result
   assert.equal(
     notifications.find((row) => row.id === submissionId).status,
@@ -242,7 +241,7 @@ test('admin authorization, private photos and review decisions', async () => {
     'accepted',
   )
   assert.deepEqual(
-    (await rpc('getMyNotifications', admin.cookie, undefined, 'notifications'))
+    (await rpc('getMySubmissions', admin.cookie, undefined, 'submissions'))
       .result,
     [],
   )

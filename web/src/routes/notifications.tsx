@@ -1,12 +1,12 @@
 import { Link, createFileRoute, redirect } from '@tanstack/react-router'
 import { getSession } from '#/lib/auth.functions'
-import { getMyNotifications } from '#/lib/notifications.functions'
+import { getMySubmissions } from '#/lib/submissions.functions'
 
 export const Route = createFileRoute('/notifications')({
   beforeLoad: async () => {
     if (!(await getSession())) throw redirect({ to: '/login' })
   },
-  loader: () => getMyNotifications(),
+  loader: () => getMySubmissions(),
   head: () => ({ meta: [{ title: 'Notifications | Capstone' }] }),
   pendingComponent: () => (
     <main className="auth-page social-page">
@@ -28,7 +28,12 @@ export const Route = createFileRoute('/notifications')({
 })
 
 function Notifications() {
-  const notifications = Route.useLoaderData()
+  const submissions = Route.useLoaderData()
+  const acceptedLocationIds = new Set(
+    submissions
+      .filter((submission) => submission.status === 'accepted')
+      .map((submission) => submission.locationId),
+  )
   return (
     <>
       <nav className="page-nav" aria-label="Page">
@@ -38,52 +43,65 @@ function Notifications() {
       <main className="auth-page social-page">
         <h1 className="display-title">Notifications</h1>
         <p className="social-intro">
-          Updates on your photo submissions, newest first.
+          Your photo submissions and review decisions, newest first.
         </p>
-        {notifications.length === 0 ? (
+        {submissions.length === 0 ? (
           <p>
-            No notifications yet. When a submission is accepted or rejected,
-            you’ll see the decision here.
+            No submissions yet. <Link to="/">Visit a marker on the map</Link>{' '}
+            and upload a photo when you’re within 100 feet.
           </p>
         ) : (
           <ul className="submission-list notifications-list">
-            {notifications.map((notification) => (
-              <li key={notification.id}>
+            {submissions.map((submission) => (
+              <li key={submission.id}>
+                <a
+                  href={submission.photoUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label={`Open your photo of ${submission.locationName}`}
+                >
+                  <img
+                    src={submission.photoUrl}
+                    alt={`Your submission for ${submission.locationName}`}
+                    loading="lazy"
+                    width="112"
+                    height="112"
+                  />
+                </a>
                 <div>
-                  <h2>
-                    Your submission for {notification.locationName} was{' '}
-                    {notification.status}.
-                  </h2>
+                  <h2>{submission.locationName}</h2>
                   <span
-                    className={`submission-status submission-status-${notification.status}`}
+                    className={`submission-status submission-status-${submission.status}`}
                   >
-                    {notification.status}
+                    {submission.status}
                   </span>
                   <p>
                     <time
-                      dateTime={new Date(notification.reviewedAt).toISOString()}
+                      dateTime={new Date(submission.createdAt).toISOString()}
                     >
-                      {new Date(notification.reviewedAt).toLocaleString(
+                      {new Date(submission.createdAt).toLocaleDateString(
                         'en-US',
                         {
-                          dateStyle: 'medium',
-                          timeStyle: 'short',
+                          year: 'numeric',
+                          month: 'short',
+                          day: 'numeric',
                           timeZone: 'UTC',
                         },
-                      )}{' '}
-                      UTC
+                      )}
                     </time>
                   </p>
-                  {notification.reviewNote && (
-                    <p>Review note: {notification.reviewNote}</p>
+                  <p>
+                    {submission.status === 'rejected'
+                      ? '0 points · photo not accepted'
+                      : submission.status === 'accepted'
+                        ? `${(submission.awardedPoints ?? 0).toLocaleString('en-US')} points earned for this place`
+                        : acceptedLocationIds.has(submission.locationId)
+                          ? '0 additional points · already earned for this place'
+                          : `${submission.points.toLocaleString('en-US')} points awaiting approval`}
+                  </p>
+                  {submission.reviewNote && (
+                    <p>Review note: {submission.reviewNote}</p>
                   )}
-                  <a
-                    href={`/api/submissions/${notification.id}/photo`}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    View your photo of {notification.locationName}
-                  </a>
                 </div>
               </li>
             ))}

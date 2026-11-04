@@ -24,7 +24,6 @@
     "deploy": "npm run build && wrangler deploy",
     "test:auth": "node --test tests/auth.test.mjs",
     "test:account": "node --import tsx --test tests/account.test.mjs",
-    "test:notifications": "node --import tsx --test tests/notifications.test.mjs",
     "test:trips": "node --import tsx --test tests/trips.test.mjs tests/geolocation.test.mjs",
     "test:submissions": "node --import tsx --test tests/submissions.test.mjs tests/optimize-photo.test.mjs tests/upload-rate-limit.test.mjs",
     "dev:test": "vite dev --config vite.test.config.ts --port 3001 --strictPort",

@@ -1,13 +1,8 @@
 import { useState } from 'react'
-import { Link, useRouter } from '@tanstack/react-router'
+import { useRouter } from '@tanstack/react-router'
 import { authClient } from '#/lib/auth-client'
 
-export default function BetterAuthHeader({
-  showAccountLink = true,
-}: {
-  showAccountLink?: boolean
-}) {
-  const { data: session, isPending } = authClient.useSession()
+export default function SignOutButton() {
   const router = useRouter()
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
@@ -32,22 +27,9 @@ export default function BetterAuthHeader({
 
   return (
     <div className="account-menu">
-      {isPending ? (
-        <span role="status">Loading account…</span>
-      ) : !session ? (
-        <Link to="/login">Sign in</Link>
-      ) : (
-        <>
-          {showAccountLink && <Link to="/account">{session.user.name}</Link>}
-          <Link to="/notifications">Notifications</Link>
-          <Link to="/friends" search={{ q: '' }}>
-            Friends
-          </Link>
-          <button type="button" onClick={signOut} disabled={pending}>
-            {pending ? 'Signing out…' : 'Sign out'}
-          </button>
-        </>
-      )}
+      <button type="button" onClick={signOut} disabled={pending}>
+        {pending ? 'Signing out…' : 'Sign out'}
+      </button>
       {error && (
         <p role="alert" className="auth-error">
           {error}
