@@ -62,7 +62,7 @@ function LocationGate({ children }: { children: React.ReactNode }) {
   const [allowed, setAllowed] = useState(false)
   const [message, setMessage] = useState('Enable location to use the app.')
   const requestLocation = () => {
-    if (!window.isSecureContext || !navigator.geolocation) {
+    if (!window.isSecureContext || !('geolocation' in navigator)) {
       setMessage(
         'Location requires a supported browser and HTTPS or localhost.',
       )
@@ -85,7 +85,7 @@ function LocationGate({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let disposed = false
     let permission: PermissionStatus | undefined
-    if (window.isSecureContext && navigator.permissions) {
+    if (window.isSecureContext && 'permissions' in navigator) {
       void navigator.permissions
         .query({ name: 'geolocation' })
         .then((result) => {

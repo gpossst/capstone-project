@@ -66,12 +66,16 @@ function main() {
     'Usage: npm run db:seed:submissions -- user@example.com [--remote] [--r2-remote]',
   )
   const target = args.includes('--remote') ? '--remote' : '--local'
-  const wrangler = (...command) =>
-    execFileSync(join(root, 'node_modules/.bin/wrangler'), command, {
-      cwd: root,
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'inherit'],
-    })
+   const wrangler = (...command) =>
+    execFileSync(
+      process.execPath,
+      [join(root, 'node_modules/wrangler/bin/wrangler.js'), ...command],
+      {
+        cwd: root,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'inherit'],
+      },
+    )
   const query = (sql) =>
     JSON.parse(
       wrangler('d1', 'execute', 'DB', target, '--command', sql, '--json'),
