@@ -43,7 +43,8 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         <LocationGate>{children}</LocationGate>
         <TanStackDevtools
           config={{
-            position: 'bottom-right',
+            // Bottom-right covered the map sheet's Cancel trip button on phones.
+            position: 'middle-right',
           }}
           plugins={[
             {

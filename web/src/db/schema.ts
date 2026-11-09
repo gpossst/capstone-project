@@ -15,7 +15,7 @@ export const user = sqliteTable('user', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
   email: text('email').notNull().unique(),
-  venmoEmail: text('venmo_email'),
+  venmoUsername: text('venmo_username'),
   role: text('role', { enum: ['user', 'admin'] })
     .notNull()
     .default('user'),

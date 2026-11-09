@@ -85,6 +85,13 @@
       "when": 1793751311678,
       "tag": "0011_drop_unused_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1794160568500,
+      "tag": "0012_venmo_username",
+      "breakpoints": true
     }
   ]
 }

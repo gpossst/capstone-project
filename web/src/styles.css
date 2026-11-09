@@ -152,7 +152,6 @@ button:disabled {
 }
 
 .map-location-button,
-.map-directions-button,
 .map-route button,
 .admin-location-form-panel form > div:last-child button[type='button'] {
   border: 1px solid var(--primary);
@@ -165,7 +164,6 @@ button:disabled {
 }
 
 .map-location-button:hover:not(:disabled),
-.map-directions-button:hover:not(:disabled),
 .map-route button:hover:not(:disabled),
 .admin-location-form-panel
   form
@@ -462,6 +460,10 @@ button:disabled {
   color: var(--foreground);
   text-decoration: none;
 }
+.account-menu button.map-icon-button {
+  color: var(--foreground);
+  text-decoration: none;
+}
 .map-icon-button:hover {
   background: var(--muted);
 }
@@ -543,8 +545,11 @@ button:disabled {
   width: 100%;
   min-height: 44px;
 }
-.map-directions-button {
-  min-height: 44px;
+a.map-location-button {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  text-decoration: none;
 }
 .map-selected-header {
   display: flex;
@@ -636,6 +641,38 @@ button:disabled {
 .upload-signin {
   padding-block: 0.5rem;
   font-weight: 700;
+}
+.info-dialog {
+  box-sizing: border-box;
+  width: min(28rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  padding: 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--card);
+  color: var(--card-foreground);
+  box-shadow: 0 8px 32px rgb(39 40 42 / 0.24);
+}
+.info-dialog::backdrop {
+  background: rgb(39 40 42 / 0.45);
+}
+.info-dialog > * + * {
+  margin-top: 0.75rem;
+}
+.info-dialog dt {
+  margin-top: 0.75rem;
+  color: var(--primary);
+  font-weight: 700;
+}
+.info-dialog dd {
+  margin: 0.125rem 0 0;
+  color: var(--muted-foreground);
+}
+.info-dialog .auth-button {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 1.25rem;
 }
 .map-pin {
   background: none;
@@ -1136,12 +1173,28 @@ button:disabled {
   width: 100%;
   border-collapse: collapse;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: normal;
+}
+.social-table td {
+  white-space: nowrap;
 }
 .social-table th,
 .social-table td {
   padding: 1rem 0.75rem;
   text-align: left;
   border-bottom: 1px solid var(--border);
+}
+@media (max-width: 480px) {
+  .social-table th,
+  .social-table td {
+    padding-inline: 0.5rem;
+  }
+  .social-table :is(th, td):first-child {
+    padding-left: 0;
+  }
+  .social-table :is(th, td):last-child {
+    padding-right: 0;
+  }
 }
 .social-table thead th {
   font-size: 0.8rem;
