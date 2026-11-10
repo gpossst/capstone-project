@@ -306,10 +306,12 @@ function Home() {
       if (tripRef.current) data.set('tripId', tripRef.current.id)
       setUploadState('uploading')
       const submitted = await submitPhoto({ data })
+      tripRef.current = null
+      setTrip(null)
       setSelectedLocation((selected: Location | null) =>
         selected?.id === location.id ? null : selected,
       )
-      if (!tripRef.current) clearRoute.current?.()
+      clearRoute.current?.()
       await router.invalidate()
       setUploadMessage(
         submitted.tooFast

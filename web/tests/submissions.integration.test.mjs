@@ -363,7 +363,7 @@ test('markers follow the current user’s statuses and allow repeated rejected s
   assert.equal(history.filter((row) => row.status === 'accepted').length, 1)
 })
 
-test('an unfinished trip resumes and can be canceled without GPS before starting another', async () => {
+test('a trip resumes, stays open after failed uploads, and ends after a successful upload', async () => {
   const location = await releasedLocation()
   const cookie = await signup()
   const other = await signup()
@@ -389,6 +389,13 @@ test('an unfinished trip resumes and can be canceled without GPS before starting
   assert.equal((await tripFn('endTrip', '', undefined, 'POST')).status, 401)
   await tripFn('endTrip', other, undefined, 'POST')
   assert.equal((await tripFn('getActiveTrip')).result.id, tripId)
+  const failed = await serverFunction(
+    'submitPhoto',
+    cookie,
+    uploadForm(location, { tripId }, new Uint8Array([1, 2, 3])),
+  )
+  assert.ok(failed.error)
+  assert.equal((await tripFn('getActiveTrip')).result.id, tripId)
   const upload = await serverFunction(
     'submitPhoto',
     cookie,
@@ -396,8 +403,6 @@ test('an unfinished trip resumes and can be canceled without GPS before starting
   )
   assert.equal(upload.status, 200)
   assert.ok(upload.result.points > 0)
-  // Canceling needs only the session, with no location payload.
-  assert.equal((await tripFn('endTrip', cookie, undefined, 'POST')).status, 200)
   assert.equal((await tripFn('getActiveTrip')).result, null)
   assert.equal(
     (await serverFunction('getMySubmissions', cookie)).result[0].tripId,
@@ -413,6 +418,9 @@ test('an unfinished trip resumes and can be canceled without GPS before starting
   assert.equal(restarted.status, 200)
   assert.notEqual(restarted.result.id, tripId)
   assert.equal(restarted.result.distance_meters, 0)
+  // Canceling still needs only the session, with no location payload.
+  assert.equal((await tripFn('endTrip', cookie, undefined, 'POST')).status, 200)
+  assert.equal((await tripFn('getActiveTrip')).result, null)
 })
 
 test('the starting quote survives a detour and is awarded only after acceptance', async () => {
@@ -492,10 +500,20 @@ test('the starting quote survives a detour and is awarded only after acceptance'
   reviewSubmission(upload.result.id, 'accepted')
   assert.equal((await tripFn('getMyPoints')).result, 69)
   assert.equal((await tripFn('getMyPoints', other)).result, 0)
+  const nextTrip = await tripFn('startTrip', cookie, {
+    locationId: location.id,
+    latitude: location.latitude - 0.01,
+    longitude: location.longitude,
+    accuracy: 5,
+  })
+  assert.notEqual(nextTrip.result.id, tripId)
+  testSql(
+    `UPDATE trips SET created_at = created_at - 600000 WHERE id = '${nextTrip.result.id}'`,
+  )
   const duplicate = await serverFunction(
     'submitPhoto',
     cookie,
-    uploadForm(location, { tripId }),
+    uploadForm(location, { tripId: nextTrip.result.id }),
   )
   assert.equal(duplicate.result.points, 0)
   assert.equal(duplicate.result.alreadyEarned, true)

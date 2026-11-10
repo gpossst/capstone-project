@@ -4,7 +4,7 @@ import {
   setResponseStatus,
 } from '@tanstack/react-start/server'
 import { env } from 'cloudflare:workers'
-import { and, desc, eq, lte, sql } from 'drizzle-orm'
+import { and, desc, eq, isNull, lte, sql } from 'drizzle-orm'
 import { getDb } from '#/db'
 import {
   locations,
@@ -12,6 +12,7 @@ import {
   routeSessions,
   submissions,
   tripLocations,
+  trips,
 } from '#/db/schema'
 import { requireSession } from './auth.functions'
 import {
@@ -132,7 +133,23 @@ export const submitPhoto = createServerFn({ method: 'POST' })
         photoKey: key,
         photoType: form.photo.type as AllowedPhotoType,
       })
-      await insert
+      if (form.tripId) {
+        await db.batch([
+          insert,
+          db
+            .update(trips)
+            .set({ endedAt: new Date() })
+            .where(
+              and(
+                eq(trips.id, form.tripId),
+                eq(trips.userId, context.uploadUserId),
+                isNull(trips.endedAt),
+              ),
+            ),
+        ])
+      } else {
+        await insert
+      }
     } catch (error) {
       await env.SUBMISSIONS_BUCKET.delete(key).catch(() => undefined)
       throw error
