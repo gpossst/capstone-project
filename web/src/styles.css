@@ -1403,3 +1403,254 @@ a.map-location-button {
   outline: 3px solid var(--ring);
   outline-offset: 2px;
 }
+
+
+/* ============================================================
+   Admin User Management
+   ============================================================ */
+
+/*
+ * Give the user directory enough horizontal space for
+ * the search controls and registered user information.
+ */
+.admin-page .account-submissions:has(.admin-users-panel) {
+  width: min(1100px, calc(100% - 40px));
+  max-width: 1100px;
+  margin-inline: auto;
+}
+
+/* Main directory container */
+.admin-users-panel {
+  width: 100%;
+  max-width: none;
+  box-sizing: border-box;
+  padding: 28px 32px;
+}
+
+/*
+ * Position search and role filters side by side.
+ * Allow them to stack naturally on smaller screens.
+ */
+.admin-user-filters {
+  display: grid;
+  grid-template-columns: minmax(260px, 1fr) minmax(180px, 240px);
+  gap: 20px;
+  align-items: end;
+  margin-bottom: 24px;
+}
+
+.admin-user-filters label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.admin-user-filters input,
+.admin-user-filters select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid #c9c9c9;
+  border-radius: 8px;
+  background: white;
+  color: #222;
+  font: inherit;
+}
+
+/* Keep the table usable when the viewport is narrow. */
+.admin-user-table-wrapper {
+  width: 100%;
+  overflow-x: auto;
+  margin-top: 20px;
+}
+
+/* Registered users table */
+.admin-user-table {
+  width: 100%;
+  min-width: 720px;
+  border-collapse: collapse;
+  table-layout: auto;
+}
+
+.admin-user-table th,
+.admin-user-table td {
+  padding: 16px 18px;
+  text-align: left;
+  vertical-align: middle;
+  border-bottom: 1px solid #e5e5e5;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.admin-user-table th {
+  background: #f5f5f5;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.admin-user-table tbody tr:hover {
+  background: #fafafa;
+}
+
+/* Prevent short values from unnecessarily wrapping. */
+.admin-user-table th:nth-child(3),
+.admin-user-table td:nth-child(3),
+.admin-user-table th:nth-child(4),
+.admin-user-table td:nth-child(4),
+.admin-user-table th:nth-child(5),
+.admin-user-table td:nth-child(5) {
+  white-space: nowrap;
+}
+
+/* Mobile/tablet layout */
+@media (max-width: 700px) {
+  .admin-page .account-submissions:has(.admin-users-panel) {
+    width: calc(100% - 24px);
+  }
+
+  .admin-users-panel {
+    padding: 20px 16px;
+  }
+
+  .admin-user-filters {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  .admin-user-table th,
+  .admin-user-table td {
+    padding: 12px;
+  }
+}
+
+
+/* Administrator role management actions */
+.admin-user-role-button {
+  padding: 9px 13px;
+  border: 1px solid #8b1e45;
+  border-radius: 7px;
+  background: #8b1e45;
+  color: white;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.admin-user-role-button:hover:not(:disabled) {
+  background: #6f1738;
+}
+
+.admin-user-role-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Give the new actions column room without squeezing emails. */
+.admin-user-table {
+  min-width: 900px;
+}
+
+
+/* Account restriction controls and status */
+.admin-user-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.admin-user-ban-button {
+  padding: 9px 13px;
+  border: 1px solid #b42332;
+  border-radius: 7px;
+  background: transparent;
+  color: #b42332;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.admin-user-ban-button:hover:not(:disabled) {
+  background: #fff0f1;
+}
+
+.admin-user-ban-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.admin-user-status {
+  display: inline-block;
+  padding: 5px 10px;
+  border-radius: 20px;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.admin-user-status.active {
+  color: #166534;
+  background: #dcfce7;
+}
+
+.admin-user-status.banned {
+  color: #991b1b;
+  background: #fee2e2;
+}
+
+.admin-user-ban-reason {
+  margin-top: 6px;
+  max-width: 250px;
+  overflow-wrap: anywhere;
+  font-size: 0.8rem;
+  color: #666;
+}
+
+/* Allow room for the additional status and actions columns. */
+.admin-user-table {
+  min-width: 1100px;
+}
+
+
+/* Permanent account deletion control */
+.admin-user-delete-button {
+  padding: 9px 13px;
+  border: 1px solid #991b1b;
+  border-radius: 7px;
+  background: #991b1b;
+  color: white;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.admin-user-delete-button:hover:not(:disabled) {
+  background: #7f1d1d;
+}
+
+.admin-user-delete-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Give all three user-management actions adequate space. */
+.admin-user-table {
+  min-width: 1250px;
+}
+
+.admin-user-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}

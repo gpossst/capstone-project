@@ -4,15 +4,20 @@ import { execFileSync } from 'node:child_process'
 import { test } from 'node:test'
 import { fromCrossJSON, toJSONAsync } from 'seroval'
 import { createDefaultSerovalPlugins } from '@tanstack/router-core/ssr/client'
+import { fileURLToPath } from 'node:url'
 
 const origin = process.env.SUBMISSIONS_TEST_ORIGIN ?? 'http://localhost:3001'
 assert.ok(['localhost', '127.0.0.1'].includes(new URL(origin).hostname))
 const plugins = createDefaultSerovalPlugins()
 function sql(command) {
+  const wranglerPath = fileURLToPath(
+    new URL('../node_modules/wrangler/bin/wrangler.js', import.meta.url),
+  )
+
   execFileSync(
-    'npx',
+    process.execPath,
     [
-      'wrangler',
+      wranglerPath,
       'd1',
       'execute',
       'DB',
@@ -24,10 +29,13 @@ function sql(command) {
       '--command',
       command,
     ],
-    { cwd: new URL('..', import.meta.url), stdio: 'pipe' },
+    {
+      cwd: new URL('..', import.meta.url),
+      stdio: 'pipe',
+    },
   )
 }
-async function signup() {
+async function signup({ asAdmin = false } = {}) {
   const response = await fetch(`${origin}/api/auth/sign-up/email`, {
     method: 'POST',
     headers: {
@@ -39,12 +47,19 @@ async function signup() {
       name: 'Admin test',
       email: `admin-${randomUUID()}@example.com`,
       password: 'Testing-passphrase-123!',
-      role: 'admin',
+
     }),
   })
   assert.equal(response.status, 200, await response.clone().text())
   const body = await response.json()
   assert.match(body.user.id, /^[a-zA-Z0-9-]+$/)
+  // Test-only administrator setup.
+  // Real users must never be able to choose their role during signup.
+  if (asAdmin) {
+    sql(
+      `UPDATE user SET role = 'admin' WHERE id = '${body.user.id}'`,
+    )
+  }
   return {
     id: body.user.id,
     cookie: response.headers
@@ -81,11 +96,11 @@ async function rpc(name, cookie, data, moduleName = 'submission-review') {
     },
     ...(post
       ? {
-          body:
-            data instanceof FormData
-              ? data
-              : JSON.stringify(await toJSONAsync({ data }, { plugins })),
-        }
+        body:
+          data instanceof FormData
+            ? data
+            : JSON.stringify(await toJSONAsync({ data }, { plugins })),
+      }
       : {}),
   })
   return {
@@ -113,7 +128,7 @@ function createLocation() {
 
 test('admin authorization, private photos and review decisions', async () => {
   const owner = await signup()
-  const admin = await signup()
+  const admin = await signup({ asAdmin: true })
   assert.equal(
     (await rpc('getMySubmissions', undefined, undefined, 'submissions')).status,
     401,
@@ -124,9 +139,15 @@ test('admin authorization, private photos and review decisions', async () => {
     [],
   )
   assert.equal(
-    (await rpc('getAdminAccess', admin.cookie)).result,
+    (await rpc('getAdminAccess', owner.cookie)).result,
     false,
     'signup cannot grant an admin role',
+  )
+
+  assert.equal(
+    (await rpc('getAdminAccess', admin.cookie)).result,
+    true,
+    'test administrator should have admin access',
   )
   for (const [name, data] of [['getAdminData'], ['reviewSubmission', {}]]) {
     assert.equal((await rpc(name, undefined, data)).status, 401, name)
@@ -275,8 +296,7 @@ test('admin authorization, private photos and review decisions', async () => {
 test('admin-created locations integrate with route scoring, review and public photos', async () => {
   const owner = await signup()
   const other = await signup()
-  const admin = await signup()
-  sql(`UPDATE user SET role = 'admin' WHERE id = '${admin.id}'`)
+  const admin = await signup({ asAdmin: true })
   const location = (
     await rpc('createAdminLocation', admin.cookie, values, 'admin.locations')
   ).result

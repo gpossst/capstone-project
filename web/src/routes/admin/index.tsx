@@ -109,7 +109,7 @@ function AdminDashboard() {
 
               <p>View registered users and manage administrator permissions.</p>
 
-              <p>Management tools coming soon.</p>
+              <Link to="/admin/users">Manage Users</Link>
             </section>
           </div>
         </section>

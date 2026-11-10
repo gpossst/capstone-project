@@ -4,6 +4,12 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { tanstackStartCookies } from 'better-auth/tanstack-start'
 import { getDb } from '#/db'
 import * as schema from '#/db/schema'
+import { admin } from 'better-auth/plugins'
+import {
+  adminAccessControl,
+  administratorRole,
+  regularUserRole,
+} from '#/lib/admin.permissions'
 
 export function getAuth() {
   if (!env.BETTER_AUTH_SECRET || env.BETTER_AUTH_SECRET.length < 32) {
@@ -32,6 +38,18 @@ export function getAuth() {
     session: { expiresIn: 60 * 60 * 24 * 7, updateAge: 60 * 60 * 24 },
     rateLimit: { enabled: true, storage: 'database', window: 60, max: 100 },
     advanced: { ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] } },
-    plugins: [tanstackStartCookies()],
+    plugins: [
+      admin({
+        defaultRole: 'user',
+
+        ac: adminAccessControl,
+
+        roles: {
+          admin: administratorRole,
+          user: regularUserRole,
+        },
+      }),
+      tanstackStartCookies(),
+    ],
   })
 }
