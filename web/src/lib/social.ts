@@ -106,6 +106,15 @@ export const visitedPhotosSql = `SELECT * FROM (
   FROM locations l WHERE l.release_date <= ?2
 ) WHERE photoId IS NOT NULL ORDER BY name, id`
 
+// Photos tie a person to where and when they were; only the owner and
+// accepted friends see them. Everyone else gets plain place markers.
+export function visiblePhotos<T extends { photoId: string | null }>(
+  rows: T[],
+  canSeePhotos: boolean,
+): T[] {
+  return canSeePhotos ? rows : rows.map((row) => ({ ...row, photoId: null }))
+}
+
 export const friendRankingsSql = `${profileStatsSql} WHERE u.id = ? OR u.id IN (
   SELECT CASE WHEN user_id = ? THEN friend_id ELSE user_id END FROM friendships
   WHERE (user_id = ? OR friend_id = ?) AND status = 'accepted')`

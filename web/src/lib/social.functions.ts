@@ -9,6 +9,7 @@ import {
   updateFriendship,
   validateFriendAction,
   validateUserId,
+  visiblePhotos,
   visitedPhotosSql,
 } from './social'
 
@@ -81,7 +82,7 @@ export const getSocialProfile = createServerFn({ method: 'GET' })
         name: string
         latitude: number
         longitude: number
-        photoId: string
+        photoId: string | null
       }>(),
     ])
     const friendship =
@@ -96,7 +97,10 @@ export const getSocialProfile = createServerFn({ method: 'GET' })
       ...profile,
       viewerId,
       places: places.results,
-      photos: photos.results,
+      photos: visiblePhotos(
+        photos.results,
+        viewerId === data || friendship?.status === 'accepted',
+      ),
       friendship,
     }
   })

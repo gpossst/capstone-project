@@ -10,6 +10,7 @@ import {
   updateFriendship,
   validateFriendAction,
   validateUserId,
+  visiblePhotos,
   visitedPhotosSql,
 } from '../src/lib/social.ts'
 
@@ -230,4 +231,13 @@ test('visited photos pick the latest accepted photo per released place', () => {
   } finally {
     sqlite.close()
   }
+})
+
+test('only the owner and accepted friends receive photo IDs', () => {
+  const rows = [{ id: 1, name: 'Drillfield', photoId: 'secret' }]
+  assert.deepEqual(visiblePhotos(rows, true), rows)
+  assert.deepEqual(visiblePhotos(rows, false), [
+    { id: 1, name: 'Drillfield', photoId: null },
+  ])
+  assert.equal(rows[0].photoId, 'secret')
 })

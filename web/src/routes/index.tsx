@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react'
 import 'leaflet/dist/leaflet.css'
+import { PIN_SVG } from '#/components/visited-places-map'
 import { getLocations } from '#/lib/locations.functions'
 import { COMPENSATION_LABELS } from '#/lib/compensation'
 
@@ -563,7 +564,7 @@ function Home() {
 
       const icon = L.divIcon({
         className: 'map-pin',
-        html: '<svg width="28" height="40" viewBox="0 0 28 40" aria-hidden="true"><path fill="#861f41" stroke="#fff" stroke-width="2" d="M14 1C6.8 1 1 6.8 1 14c0 9.8 13 25 13 25s13-15.2 13-25C27 6.8 21.2 1 14 1Z"/><circle cx="14" cy="14" r="5" fill="#e5751f"/></svg>',
+        html: PIN_SVG,
         iconSize: [28, 40],
         iconAnchor: [14, 40],
         popupAnchor: [0, -36],
