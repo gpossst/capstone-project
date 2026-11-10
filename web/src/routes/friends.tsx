@@ -136,7 +136,7 @@ function Friends() {
               void navigate({ search: { q: query.trim() } })
             }}
           >
-            <label htmlFor="friend-search">Search by name</label>
+            <label htmlFor="friend-search">Search by username</label>
             <div>
               <input
                 id="friend-search"

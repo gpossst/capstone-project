@@ -3,7 +3,10 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
 import {
+  isUsernameTaken,
+  updateUsername,
   updateVenmoUsername,
+  validateUsername,
   validateVenmoUsername,
 } from '../src/lib/account.ts'
 
@@ -72,6 +75,50 @@ test('Venmo usernames persist, can be changed or cleared, and only update the sp
     assert.equal(username('a'), 'other_name')
     await updateVenmoUsername(db, 'a', validateVenmoUsername(''))
     assert.equal(username('a'), null)
+  } finally {
+    sqlite.close()
+  }
+})
+
+test('usernames are trimmed and validated', () => {
+  assert.equal(validateUsername(' hokie.bird_1 '), 'hokie.bird_1')
+  for (const value of [
+    null,
+    123,
+    '',
+    'ab',
+    'a'.repeat(31),
+    'Jane Doe',
+    'a@b',
+  ]) {
+    assert.throws(() => validateUsername(value), /valid username/)
+  }
+})
+
+test('usernames are unique ignoring case', async () => {
+  const sqlite = new DatabaseSync(':memory:')
+  try {
+    sqlite.exec('CREATE TABLE user (id TEXT, name TEXT, updated_at INTEGER)')
+    sqlite.exec("INSERT INTO user VALUES ('a', 'alpha', 0), ('b', 'beta', 0)")
+    const statement = (sql) => ({
+      bind: (...args) => ({
+        first: async () => sqlite.prepare(sql).get(...args) ?? null,
+        run: async () => ({
+          meta: { changes: Number(sqlite.prepare(sql).run(...args).changes) },
+        }),
+      }),
+    })
+    const db = { prepare: statement }
+    const name = (id) =>
+      sqlite.prepare('SELECT name FROM user WHERE id = ?').get(id).name
+    assert.equal(await isUsernameTaken(db, 'ALPHA'), true)
+    assert.equal(await isUsernameTaken(db, 'gamma'), false)
+    await assert.rejects(updateUsername(db, 'b', 'Alpha'), /taken/)
+    assert.equal(name('b'), 'beta')
+    await updateUsername(db, 'a', 'ALPHA')
+    assert.equal(name('a'), 'ALPHA')
+    await updateUsername(db, 'b', 'gamma')
+    assert.equal(name('b'), 'gamma')
   } finally {
     sqlite.close()
   }

@@ -23,7 +23,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
       const result = signup
         ? await authClient.signUp.email({
             ...credentials,
-            name: String(data.get('name')).trim(),
+            name: String(data.get('username')).trim(),
           })
         : await authClient.signIn.email(credentials)
       if (result.error) {
@@ -60,15 +60,26 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
           <form onSubmit={submit} className="auth-form" aria-busy={pending}>
             <fieldset disabled={pending}>
               {signup && (
-                <label>
-                  Name
-                  <input
-                    name="name"
-                    autoComplete="name"
-                    required
-                    maxLength={100}
-                  />
-                </label>
+                <>
+                  <label>
+                    Username
+                    <input
+                      name="username"
+                      autoComplete="username"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      required
+                      minLength={3}
+                      maxLength={30}
+                      pattern="[A-Za-z0-9._]+"
+                      aria-describedby="username-hint"
+                    />
+                  </label>
+                  <p id="username-hint" className="auth-hint">
+                    Shown to other players. It doesn’t need to be your real
+                    name.
+                  </p>
+                </>
               )}
               <label>
                 Email

@@ -1,7 +1,12 @@
 import { createServerFn } from '@tanstack/react-start'
 import { env } from 'cloudflare:workers'
 import { requireSession } from './auth.functions'
-import { updateVenmoUsername, validateVenmoUsername } from './account'
+import {
+  updateUsername,
+  updateVenmoUsername,
+  validateUsername,
+  validateVenmoUsername,
+} from './account'
 
 export const getMyVenmoUsername = createServerFn({ method: 'GET' }).handler(
   async () => {
@@ -20,4 +25,11 @@ export const saveMyVenmoUsername = createServerFn({ method: 'POST' })
   .handler(async ({ data }) => {
     const session = await requireSession()
     await updateVenmoUsername(env.DB, session.user.id, data)
+  })
+
+export const saveMyUsername = createServerFn({ method: 'POST' })
+  .validator(validateUsername)
+  .handler(async ({ data }) => {
+    const session = await requireSession()
+    await updateUsername(env.DB, session.user.id, data)
   })

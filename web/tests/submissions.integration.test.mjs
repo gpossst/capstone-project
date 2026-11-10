@@ -18,7 +18,7 @@ async function signup() {
       'cf-connecting-ip': `198.18.${randomInt(256)}.${randomInt(1, 255)}`,
     },
     body: JSON.stringify({
-      name: 'Submission integration test',
+      name: `submit_${randomUUID().slice(0, 8)}`,
       email: `submissions-${randomUUID()}@example.com`,
       password: 'Testing-passphrase-123!',
     }),

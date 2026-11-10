@@ -1,8 +1,14 @@
-import { Link, createFileRoute, redirect } from '@tanstack/react-router'
-import { useMemo, useState } from 'react'
-import type { FormEvent } from 'react'
+import {
+  Link,
+  createFileRoute,
+  redirect,
+  useRouter,
+} from '@tanstack/react-router'
+import { useId, useMemo, useState } from 'react'
+import type { ComponentProps, FormEvent } from 'react'
 import {
   getMyVenmoUsername,
+  saveMyUsername,
   saveMyVenmoUsername,
 } from '#/lib/account.functions'
 import { getSession } from '#/lib/auth.functions'
@@ -35,6 +41,7 @@ export const Route = createFileRoute('/account')({
 
 function Account() {
   const { user, isAdmin } = Route.useRouteContext()
+  const router = useRouter()
   const { submissions, points, venmoUsername, photos } = Route.useLoaderData()
   const mapPlaces = useMemo(() => {
     const earned = new Map(
@@ -57,12 +64,36 @@ function Account() {
         <section className="auth-panel">
           <h1 className="display-title">Your profile</h1>
           <dl className="account-details">
-            <dt>Name</dt>
-            <dd>{user.name}</dd>
             <dt>Email</dt>
             <dd>{user.email}</dd>
           </dl>
-          <VenmoUsernameForm initialUsername={venmoUsername} />
+          <SettingForm
+            label="Username"
+            initial={user.name}
+            hint="Shown to other players. It doesn’t need to be your real name."
+            required
+            minLength={3}
+            maxLength={30}
+            pattern="[A-Za-z0-9._]+"
+            save={async (username) => {
+              await saveMyUsername({ data: username })
+              await router.invalidate()
+              return 'Username saved.'
+            }}
+          />
+          <SettingForm
+            label="Venmo username"
+            initial={venmoUsername ?? ''}
+            hint="Enter your Venmo username so we can pay you. Leave blank and save to remove it."
+            maxLength={31}
+            placeholder="@username"
+            save={async (username) => {
+              await saveMyVenmoUsername({ data: username })
+              return username
+                ? 'Venmo username saved.'
+                : 'Venmo username removed.'
+            }}
+          />
           <p>
             <strong>{points.toLocaleString('en-US')} points earned</strong>
           </p>
@@ -100,27 +131,35 @@ function Account() {
   )
 }
 
-function VenmoUsernameForm({
-  initialUsername,
+function SettingForm({
+  label,
+  initial,
+  hint,
+  save,
+  ...input
 }: {
-  initialUsername: string | null
-}) {
+  label: string
+  initial: string
+  hint: string
+  save: (value: string) => Promise<string>
+} & Pick<
+  ComponentProps<'input'>,
+  'required' | 'minLength' | 'maxLength' | 'pattern' | 'placeholder'
+>) {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
+  const hintId = useId()
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (pending) return
-    const username = String(
-      new FormData(event.currentTarget).get('venmoUsername'),
-    ).trim()
+    const value = String(new FormData(event.currentTarget).get('value')).trim()
     setPending(true)
     setError('')
     setMessage('')
     try {
-      await saveMyVenmoUsername({ data: username })
-      setMessage(username ? 'Venmo username saved.' : 'Venmo username removed.')
+      setMessage(await save(value))
     } catch (cause) {
       setError(
         cause instanceof Error
@@ -136,26 +175,24 @@ function VenmoUsernameForm({
     <form className="auth-form" onSubmit={submit} aria-busy={pending}>
       <fieldset disabled={pending}>
         <label>
-          Venmo username
+          {label}
           <input
-            name="venmoUsername"
+            {...input}
+            name="value"
             type="text"
             autoComplete="off"
             autoCapitalize="none"
             spellCheck={false}
-            defaultValue={initialUsername ?? ''}
-            maxLength={31}
-            placeholder="@username"
-            aria-describedby="venmo-username-hint"
+            defaultValue={initial}
+            aria-describedby={hintId}
             onChange={() => {
               setError('')
               setMessage('')
             }}
           />
         </label>
-        <p id="venmo-username-hint" className="auth-hint">
-          Enter your Venmo username so we can pay you. Leave blank and save to
-          remove it.
+        <p id={hintId} className="auth-hint">
+          {hint}
         </p>
         {error && (
           <p role="alert" className="auth-error">
@@ -163,7 +200,7 @@ function VenmoUsernameForm({
           </p>
         )}
         <button className="auth-button" type="submit">
-          {pending ? 'Saving…' : 'Save Venmo username'}
+          {pending ? 'Saving…' : `Save ${label.toLowerCase()}`}
         </button>
         <p role="status" className="auth-hint">
           {message}

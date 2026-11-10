@@ -7,6 +7,7 @@ const origin = process.env.AUTH_TEST_ORIGIN ?? 'http://localhost:3000'
 assert.ok(['localhost', '127.0.0.1'].includes(new URL(origin).hostname))
 const email = `auth-test-${randomUUID()}@example.com`
 const password = 'Test-only-passphrase-123!'
+const username = `auth_${randomUUID().slice(0, 8)}`
 
 async function request(path, body, cookie, headers = {}) {
   return fetch(`${origin}${path}`, {
@@ -38,15 +39,22 @@ test('D1 auth: sign-up, session, invalid credentials, sign-in, sign-out, CSRF', 
   assert.equal(protectedPage.status, 307)
   assert.equal(protectedPage.headers.get('location'), '/login')
 
+  const badUsername = await request('/api/auth/sign-up/email', {
+    name: 'Real Name',
+    email,
+    password,
+  })
+  assert.equal(badUsername.status, 400)
+
   const shortPassword = await request('/api/auth/sign-up/email', {
-    name: 'Test',
+    name: 'test_user',
     email,
     password: 'short',
   })
   assert.equal(shortPassword.status, 400)
 
   const signup = await request('/api/auth/sign-up/email', {
-    name: 'Auth test',
+    name: username,
     email,
     password,
   })
@@ -58,7 +66,7 @@ test('D1 auth: sign-up, session, invalid credentials, sign-in, sign-out, CSRF', 
   assert.equal((await session.json()).user.email, email)
   const account = await request('/account', undefined, cookie)
   assert.equal(account.status, 200)
-  assert.ok((await account.text()).includes('Auth test'))
+  assert.ok((await account.text()).includes(username))
 
   const csrf = await request('/api/auth/sign-out', {}, cookie, {
     Origin: 'https://untrusted.example',

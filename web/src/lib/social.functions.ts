@@ -31,7 +31,7 @@ type Friendship = {
 export const getFriends = createServerFn({ method: 'GET' })
   .validator((value: unknown) => {
     if (typeof value !== 'string' || value.length > 80)
-      throw new Error('Search by name using up to 80 characters.')
+      throw new Error('Search by username using up to 80 characters.')
     return value.trim()
   })
   .handler(async ({ data }) => {
