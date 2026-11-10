@@ -292,6 +292,12 @@ function reviewSubmission(id, status, locationId) {
   assert.match(id, /^[a-f0-9-]{36}$/)
   assert.ok(['accepted', 'rejected'].includes(status))
   assert.ok(locationId === undefined || Number.isSafeInteger(locationId))
+  testSql(
+    `UPDATE submissions SET status = '${status}'${locationId === undefined ? '' : `, location_id = ${locationId}`} WHERE id = '${id}'`,
+  )
+}
+
+function testSql(command) {
   execFileSync(
     'npx',
     [
@@ -305,7 +311,7 @@ function reviewSubmission(id, status, locationId) {
       '--persist-to',
       '.wrangler/submissions-test',
       '--command',
-      `UPDATE submissions SET status = '${status}'${locationId === undefined ? '' : `, location_id = ${locationId}`} WHERE id = '${id}'`,
+      command,
     ],
     { cwd: new URL('..', import.meta.url), stdio: 'pipe' },
   )
@@ -372,6 +378,11 @@ test('an unfinished trip resumes and can be canceled without GPS before starting
   const started = await tripFn('startTrip', cookie, position)
   assert.equal(started.status, 200)
   const tripId = started.result.id
+  assert.match(tripId, /^[a-f0-9-]{36}$/)
+  // Simulate enough travel time to arrive at walking pace.
+  testSql(
+    `UPDATE trips SET created_at = created_at - 600000 WHERE id = '${tripId}'`,
+  )
   assert.equal((await tripFn('getActiveTrip')).result.id, tripId)
   assert.equal((await tripFn('startTrip', cookie, position)).result.id, tripId)
 
@@ -421,6 +432,11 @@ test('the starting quote survives a detour and is awarded only after acceptance'
   assert.equal(started.status, 200)
   assert.ok(started.result?.id, JSON.stringify(started))
   const tripId = started.result.id
+  assert.match(tripId, /^[a-f0-9-]{36}$/)
+  // Simulate enough travel time to arrive at walking pace.
+  testSql(
+    `UPDATE trips SET created_at = created_at - 600000 WHERE id = '${tripId}'`,
+  )
   const fix = {
     tripId,
     latitude: location.latitude - 0.02,

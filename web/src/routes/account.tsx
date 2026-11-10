@@ -1,7 +1,10 @@
 import { Link, createFileRoute, redirect } from '@tanstack/react-router'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { getMyVenmoEmail, saveMyVenmoEmail } from '#/lib/account.functions'
+import {
+  getMyVenmoUsername,
+  saveMyVenmoUsername,
+} from '#/lib/account.functions'
 import { getSession } from '#/lib/auth.functions'
 import { summarizeVisitedLocations } from '#/lib/trips'
 import { getMyPoints } from '#/lib/trips.functions'
@@ -16,12 +19,12 @@ export const Route = createFileRoute('/account')({
     return { user: session.user, isAdmin: await getAdminAccess() }
   },
   loader: async () => {
-    const [submissions, points, venmoEmail] = await Promise.all([
+    const [submissions, points, venmoUsername] = await Promise.all([
       getMySubmissions(),
       getMyPoints(),
-      getMyVenmoEmail(),
+      getMyVenmoUsername(),
     ])
-    return { submissions, points, venmoEmail }
+    return { submissions, points, venmoUsername }
   },
   head: () => ({ meta: [{ title: 'Your profile | Capstone' }] }),
   component: Account,
@@ -29,7 +32,7 @@ export const Route = createFileRoute('/account')({
 
 function Account() {
   const { user, isAdmin } = Route.useRouteContext()
-  const { submissions, points, venmoEmail } = Route.useLoaderData()
+  const { submissions, points, venmoUsername } = Route.useLoaderData()
   const visitedPlaces = summarizeVisitedLocations(submissions)
   return (
     <>
@@ -45,7 +48,7 @@ function Account() {
             <dt>Email</dt>
             <dd>{user.email}</dd>
           </dl>
-          <VenmoEmailForm initialEmail={venmoEmail} />
+          <VenmoUsernameForm initialUsername={venmoUsername} />
           <p>
             <strong>{points.toLocaleString('en-US')} points earned</strong>
           </p>
@@ -85,7 +88,11 @@ function Account() {
   )
 }
 
-function VenmoEmailForm({ initialEmail }: { initialEmail: string | null }) {
+function VenmoUsernameForm({
+  initialUsername,
+}: {
+  initialUsername: string | null
+}) {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
@@ -93,15 +100,15 @@ function VenmoEmailForm({ initialEmail }: { initialEmail: string | null }) {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (pending) return
-    const email = String(
-      new FormData(event.currentTarget).get('venmoEmail'),
+    const username = String(
+      new FormData(event.currentTarget).get('venmoUsername'),
     ).trim()
     setPending(true)
     setError('')
     setMessage('')
     try {
-      await saveMyVenmoEmail({ data: email })
-      setMessage(email ? 'Venmo email saved.' : 'Venmo email removed.')
+      await saveMyVenmoUsername({ data: username })
+      setMessage(username ? 'Venmo username saved.' : 'Venmo username removed.')
     } catch (cause) {
       setError(
         cause instanceof Error
@@ -117,23 +124,26 @@ function VenmoEmailForm({ initialEmail }: { initialEmail: string | null }) {
     <form className="auth-form" onSubmit={submit} aria-busy={pending}>
       <fieldset disabled={pending}>
         <label>
-          Venmo email
+          Venmo username
           <input
-            name="venmoEmail"
-            type="email"
+            name="venmoUsername"
+            type="text"
             autoComplete="off"
-            defaultValue={initialEmail ?? ''}
-            maxLength={254}
-            aria-describedby="venmo-email-hint"
+            autoCapitalize="none"
+            spellCheck={false}
+            defaultValue={initialUsername ?? ''}
+            maxLength={31}
+            placeholder="@username"
+            aria-describedby="venmo-username-hint"
             onChange={() => {
               setError('')
               setMessage('')
             }}
           />
         </label>
-        <p id="venmo-email-hint" className="auth-hint">
-          Enter the email associated with your Venmo account. Leave blank and
-          save to remove it.
+        <p id="venmo-username-hint" className="auth-hint">
+          Enter your Venmo username so we can pay you. Leave blank and save to
+          remove it.
         </p>
         {error && (
           <p role="alert" className="auth-error">
@@ -141,7 +151,7 @@ function VenmoEmailForm({ initialEmail }: { initialEmail: string | null }) {
           </p>
         )}
         <button className="auth-button" type="submit">
-          {pending ? 'Saving…' : 'Save Venmo email'}
+          {pending ? 'Saving…' : 'Save Venmo username'}
         </button>
         <p role="status" className="auth-hint">
           {message}

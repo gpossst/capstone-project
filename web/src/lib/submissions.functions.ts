@@ -14,7 +14,12 @@ import {
   tripLocations,
 } from '#/db/schema'
 import { requireSession } from './auth.functions'
-import { recordPosition, getTripReward, validateTripPosition } from './trips'
+import {
+  recordPosition,
+  getTripReward,
+  validateTripPosition,
+  voidFastTrip,
+} from './trips'
 import { reserveUploadAttempt } from './upload-rate-limit'
 import {
   MAX_PHOTO_BYTES,
@@ -132,6 +137,9 @@ export const submitPhoto = createServerFn({ method: 'POST' })
       await env.SUBMISSIONS_BUCKET.delete(key).catch(() => undefined)
       throw error
     }
+    const tooFast = form.tripId
+      ? await voidFastTrip(env.DB, form.tripId, form.locationId)
+      : false
     const reward = form.tripId
       ? await getTripReward(
           env.DB,
@@ -159,6 +167,7 @@ export const submitPhoto = createServerFn({ method: 'POST' })
       status: 'pending' as const,
       ...reward,
       ...(existingAward ? { points: 0, alreadyEarned: true } : {}),
+      tooFast,
     }
   })
 

@@ -3,6 +3,7 @@ import { Link, createFileRoute, useRouter } from '@tanstack/react-router'
 import type * as Leaflet from 'leaflet'
 import {
   Bell,
+  CircleHelp,
   CircleUser,
   LayoutGrid,
   LocateFixed,
@@ -311,9 +312,11 @@ function Home() {
       if (!tripRef.current) clearRoute.current?.()
       await router.invalidate()
       setUploadMessage(
-        submitted.alreadyEarned
-          ? 'Photo submitted. No new points.'
-          : `Photo submitted. ${formatPoints(submitted.points)} pending approval.`,
+        submitted.tooFast
+          ? 'Photo submitted. No points: you arrived faster than walking or biking pace.'
+          : submitted.alreadyEarned
+            ? 'Photo submitted. No new points.'
+            : `Photo submitted. ${formatPoints(submitted.points)} pending approval.`,
       )
     } catch (error) {
       setUploadError(
@@ -338,6 +341,9 @@ function Home() {
     null,
   )
   const [estimate, setEstimate] = useState('')
+  const infoDialog = useRef<HTMLDialogElement>(null)
+  // True until the user asks to share location from the intro.
+  const [askLocation, setAskLocation] = useState(false)
   const routeToRef = useRef<
     ((location: Location, fix?: GeolocationPosition) => void) | null
   >(null)
@@ -664,7 +670,20 @@ function Home() {
           },
         )
       }
-      requestLocation.current()
+      // First visit: explain the app before the browser's location prompt.
+      // Older browsers lack the Permissions API; they just prompt as before.
+      void Promise.resolve()
+        .then(() => navigator.permissions.query({ name: 'geolocation' }))
+        .then(
+          (status) => status.state,
+          () => 'unknown',
+        )
+        .then((state) => {
+          if (disposed) return
+          if (state !== 'prompt') return requestLocation.current?.()
+          setAskLocation(true)
+          infoDialog.current?.showModal()
+        })
       syncTripRoute.current()
     })
 
@@ -719,6 +738,15 @@ function Home() {
         </button>
       )}
       <nav aria-label="Account" className="map-account account-menu">
+        <button
+          type="button"
+          className="map-icon-button"
+          aria-label="How it works"
+          title="How it works"
+          onClick={() => infoDialog.current?.showModal()}
+        >
+          <CircleHelp size={20} aria-hidden="true" />
+        </button>
         <Link
           to="/leaderboard"
           className="map-icon-button"
@@ -802,30 +830,26 @@ function Home() {
                 </span>
                 <p>{estimate}</p>
               </div>
-              {session
-                ? !trip && (
-                    <button
-                      type="button"
-                      className="map-location-button"
-                      disabled={tripLoading || tripBusy || uploading}
-                      onClick={() => void beginTrip(selectedLocation)}
-                    >
-                      {tripLoading
-                        ? 'Loading trip…'
-                        : tripBusy
-                          ? 'Starting trip…'
-                          : 'Start trip'}
-                    </button>
-                  )
-                : routeInfo?.name !== selectedLocation.name && (
-                    <button
-                      type="button"
-                      className="map-directions-button"
-                      onClick={() => routeToRef.current?.(selectedLocation)}
-                    >
-                      Directions
-                    </button>
-                  )}
+              {session ? (
+                !trip && (
+                  <button
+                    type="button"
+                    className="map-location-button"
+                    disabled={tripLoading || tripBusy || uploading}
+                    onClick={() => void beginTrip(selectedLocation)}
+                  >
+                    {tripLoading
+                      ? 'Loading trip…'
+                      : tripBusy
+                        ? 'Starting trip…'
+                        : 'Start trip'}
+                  </button>
+                )
+              ) : (
+                <Link to="/login" className="map-location-button">
+                  Log in to start trip
+                </Link>
+              )}
             </div>
           )}
         {!trip &&
@@ -945,6 +969,71 @@ function Home() {
         {uploadMessage && <p role="status">{uploadMessage}</p>}
         {locationMessage && <p role="status">{locationMessage}</p>}
       </div>
+      <dialog
+        ref={infoDialog}
+        className="info-dialog"
+        aria-labelledby="info-dialog-title"
+      >
+        <div className="map-selected-header">
+          <h2 id="info-dialog-title">How it works</h2>
+          <button
+            type="button"
+            className="map-selected-close"
+            aria-label="Close"
+            onClick={() => infoDialog.current?.close()}
+          >
+            <X size={18} aria-hidden="true" />
+          </button>
+        </div>
+        <p>
+          Pick a marker, start a trip, walk there, and upload a photo. Each
+          marker shows what it rewards.
+        </p>
+        <dl>
+          <dt>Points</dt>
+          <dd>
+            Points track your journey learning the area over time. You earn them
+            once your photo is approved, and farther trips earn more.
+          </dd>
+          <dt>Trinkets</dt>
+          <dd>
+            Trinkets are collectibles, like keychains, that you get by visiting
+            different locations. Show them off to your friends.
+          </dd>
+          <dt>Money</dt>
+          <dd>
+            Money is how we pay you for visiting special locations that are a
+            high priority for us.
+          </dd>
+        </dl>
+        {askLocation ? (
+          <>
+            <p>
+              We use your location to route you to markers and confirm you’re
+              there.
+            </p>
+            <button
+              type="button"
+              className="auth-button"
+              onClick={() => {
+                setAskLocation(false)
+                infoDialog.current?.close()
+                requestLocation.current?.()
+              }}
+            >
+              Share my location
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            className="auth-button"
+            onClick={() => infoDialog.current?.close()}
+          >
+            Got it
+          </button>
+        )}
+      </dialog>
       {/* Outside the card: the card unmounts when GPS drops, which would
           discard a photo chosen while the picker is open. */}
       <input

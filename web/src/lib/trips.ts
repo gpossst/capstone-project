@@ -116,6 +116,30 @@ export async function quoteTripDestination(
   return reward
 }
 
+// ~13 mph straight-line (~17 mph on real streets): a fast bike, not a car.
+export const MAX_TRIP_SPEED_MPS = 6
+
+// Arriving faster than the cap zeroes the quote, so the review trigger awards 0.
+// ponytail: average speed from trip start only; driving then waiting still passes.
+// Per-fix speed needs a last-fix timestamp column and fixes the app actually sends.
+export const VOID_FAST_TRIP_SQL = `
+  UPDATE trip_locations SET points = 0
+  WHERE trip_id = ?1 AND location_id = ?2 AND points > 0
+    AND distance_meters > ?3 * MAX(1, (?4 - (SELECT created_at FROM trips WHERE id = ?1)) / 1000.0)`
+
+export async function voidFastTrip(
+  db: D1Database,
+  tripId: string,
+  locationId: number,
+  now = Date.now(),
+) {
+  const result = await db
+    .prepare(VOID_FAST_TRIP_SQL)
+    .bind(tripId, locationId, MAX_TRIP_SPEED_MPS, now)
+    .run()
+  return result.meta.changes > 0
+}
+
 export const SUBMISSION_REWARD_SQL = `
   SELECT COALESCE(tl.distance_meters, 0) AS distance_meters,
     COALESCE(tl.points, 0) AS points,

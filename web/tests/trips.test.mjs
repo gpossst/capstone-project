@@ -16,6 +16,8 @@ import {
   validateTripPosition,
   validateTripStart,
   validateTripUpdate,
+  voidFastTrip,
+  MAX_TRIP_SPEED_MPS,
 } from '../src/lib/trips.ts'
 
 function database() {
@@ -548,4 +550,39 @@ test('account place summaries use the shared award once for route and legacy pho
     },
   ])
   assert.deepEqual(result, [{ id: 1, name: 'One', points: 10 }])
+})
+
+test('arriving faster than biking pace voids the quote before review awards it', async () => {
+  const db = database()
+  const d1 = {
+    prepare: (sql) => ({
+      bind: (...args) => ({
+        first: async () => db.prepare(sql).get(...args) ?? null,
+        run: async () => {
+          const r = db.prepare(sql).run(...args)
+          return { meta: { changes: Number(r.changes) } }
+        },
+      }),
+    }),
+  }
+  const origin = { latitude: 0, longitude: 0.01, accuracy: 5, locationId: 1 }
+  try {
+    const quote = await quoteTripDestination(d1, 'owner', 'trip', origin)
+    const seconds = quote.distanceMeters / MAX_TRIP_SPEED_MPS
+    // Just slower than the cap (trip created_at = 0) keeps the quote.
+    assert.equal(
+      await voidFastTrip(d1, 'trip', 1, seconds * 1000 + 1000),
+      false,
+    )
+    assert.equal((await getTripReward(d1, 'owner', 'trip', 1)).points, 69)
+    assert.equal(await voidFastTrip(d1, 'trip', 1, seconds * 500), true)
+    assert.equal((await getTripReward(d1, 'owner', 'trip', 1)).points, 0)
+    // Waiting and resubmitting cannot restore it; review awards 0.
+    assert.equal(await voidFastTrip(d1, 'trip', 1, 1e12), false)
+    submission(db, 'fast', 'trip', 1, 'pending')
+    db.exec("UPDATE submissions SET status = 'accepted'")
+    assert.equal(db.prepare(POINTS_TOTAL_SQL).get('owner').points, 0)
+  } finally {
+    db.close()
+  }
 })
