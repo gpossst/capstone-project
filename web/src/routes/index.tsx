@@ -570,11 +570,40 @@ function Home() {
       for (const location of locations) {
         L.marker([location.latitude, location.longitude], { icon })
           .addTo(map)
+
           .bindTooltip(() => {
-            const label = document.createElement('span')
-            label.textContent = location.name
-            return label
+            const tooltip = document.createElement('div')
+
+            // Location name
+            const name = document.createElement('strong')
+            name.textContent = location.name
+            tooltip.appendChild(name)
+
+            // Location address (if available)
+            if (location.address) {
+              const address = document.createElement('div')
+              address.textContent = location.address
+              address.style.marginTop = '4px'
+              tooltip.appendChild(address)
+            }
+
+            // Location type (if available)
+            if (location.type) {
+              const type = document.createElement('div')
+
+              // Format values such as "historic_site" as "Historic Site".
+              const formattedType = location.type
+                .replace(/[_-]/g, ' ')
+                .replace(/\b\w/g, (character) => character.toUpperCase())
+
+              type.textContent = `Type: ${formattedType}`
+              type.style.marginTop = '4px'
+              tooltip.appendChild(type)
+            }
+
+            return tooltip
           })
+
           .on('click', () => {
             setSelectedLocation(location)
             refreshEstimate.current = () => void showEstimate(location)
@@ -807,8 +836,29 @@ function Home() {
               <div className="map-selected-header">
                 <div>
                   <h2>{selectedLocation.name}</h2>
+
+                  {/* Display the location description when available. */}
                   {selectedLocation.description && (
                     <p>{selectedLocation.description}</p>
+                  )}
+
+                  {/* Show the address for the selected map destination. */}
+                  {selectedLocation.address && (
+                    <p>
+                      <strong>Address:</strong> {selectedLocation.address}
+                    </p>
+                  )}
+
+                  {/* Format the location type for readability. */}
+                  {selectedLocation.type && (
+                    <p>
+                      <strong>Type:</strong>{' '}
+                      {selectedLocation.type
+                        .replace(/[_-]/g, ' ')
+                        .replace(/\b\w/g, (character) =>
+                          character.toUpperCase(),
+                        )}
+                    </p>
                   )}
                 </div>
                 <button
