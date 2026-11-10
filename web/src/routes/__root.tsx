@@ -41,18 +41,23 @@ function RootDocument({ children }: { children: React.ReactNode }) {
       </head>
       <body>
         <LocationGate>{children}</LocationGate>
-        <TanStackDevtools
-          config={{
-            // Bottom-right covered the map sheet's Cancel trip button on phones.
-            position: 'middle-right',
-          }}
-          plugins={[
-            {
-              name: 'Tanstack Router',
-              render: <TanStackRouterDevtoolsPanel />,
-            },
-          ]}
-        />
+
+        {/* Only display debugging tools during local development. */}
+        {import.meta.env.DEV && (
+          <TanStackDevtools
+            config={{
+              // Bottom-right covered the map sheet's Cancel trip button on phones.
+              position: 'middle-right',
+            }}
+            plugins={[
+              {
+                name: 'Tanstack Router',
+                render: <TanStackRouterDevtoolsPanel />,
+              },
+            ]}
+          />
+        )}
+
         <Scripts />
       </body>
     </html>
