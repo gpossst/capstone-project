@@ -4,6 +4,7 @@
   "main": "@tanstack/react-start/server-entry",
   "compatibility_date": "2026-10-07",
   "compatibility_flags": ["nodejs_compat"],
+  "routes": [{ "pattern": "vtbounty.com", "custom_domain": true }],
   "d1_databases": [
     {
       "binding": "DB",

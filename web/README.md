@@ -88,6 +88,9 @@ Visits are not stored separately: a user has visited a location when they have a
 
 ## Cloudflare deployment
 
+The production Worker uses the custom domain `https://vtbounty.com`, configured
+in `wrangler.jsonc`. Set production `BETTER_AUTH_URL` to `https://vtbounty.com`.
+
 ```sh
 npx wrangler login
 npx wrangler d1 create capstone-db
