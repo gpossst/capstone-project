@@ -10,6 +10,7 @@ import {
   updateFriendship,
   validateFriendAction,
   validateUserId,
+  visitedPhotosSql,
 } from '../src/lib/social.ts'
 
 function database() {
@@ -194,6 +195,38 @@ test('comparisons separate shared and exclusive places; rankings exclude pending
     assert.deepEqual(ids(), ['a', 'b'])
     await updateFriendship(db, 'a', { userId: 'b', action: 'remove' })
     assert.deepEqual(ids(), ['a'])
+  } finally {
+    sqlite.close()
+  }
+})
+
+test('visited photos pick the latest accepted photo per released place', () => {
+  const { sqlite } = database()
+  try {
+    sqlite.exec(`INSERT INTO locations (id, name, latitude, longitude, release_date, created_at, updated_at)
+      VALUES (1, 'Drillfield', 37.2, -80.4, 0, 0, 0), (2, 'Pending', 0, 0, 0, 0, 0), (3, 'Unreleased', 0, 0, 999, 0, 0);
+      INSERT INTO submissions (id, user_id, location_id, status, latitude, longitude, accuracy, photo_key, photo_type, created_at, updated_at)
+      VALUES ('old', 'a', 1, 'accepted', 0, 0, 5, 'k1', 'image/png', 1, 0),
+      ('new', 'a', 1, 'accepted', 0, 0, 5, 'k2', 'image/png', 2, 0),
+      ('newest-rejected', 'a', 1, 'rejected', 0, 0, 5, 'k3', 'image/png', 3, 0),
+      ('other-user', 'b', 1, 'accepted', 0, 0, 5, 'k4', 'image/png', 9, 0),
+      ('pending', 'a', 2, 'pending', 0, 0, 5, 'k5', 'image/png', 0, 0),
+      ('hidden', 'a', 3, 'accepted', 0, 0, 5, 'k6', 'image/png', 0, 0);`)
+    assert.deepEqual(
+      sqlite
+        .prepare(visitedPhotosSql)
+        .all('a', 100)
+        .map((r) => ({ ...r })),
+      [
+        {
+          id: 1,
+          name: 'Drillfield',
+          latitude: 37.2,
+          longitude: -80.4,
+          photoId: 'new',
+        },
+      ],
+    )
   } finally {
     sqlite.close()
   }

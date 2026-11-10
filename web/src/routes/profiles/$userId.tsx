@@ -1,6 +1,8 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
+import { useMemo } from 'react'
 import { getSocialProfile } from '#/lib/social.functions'
 import { FriendActions } from '#/components/friend-actions'
+import { VisitedPlacesMap } from '#/components/visited-places-map'
 
 export const Route = createFileRoute('/profiles/$userId')({
   loader: ({ params }) => getSocialProfile({ data: params.userId }),
@@ -26,6 +28,21 @@ export const Route = createFileRoute('/profiles/$userId')({
 
 function Profile() {
   const profile = Route.useLoaderData()
+  const mapPlaces = useMemo(() => {
+    if (!profile) return []
+    const comparing =
+      profile.viewerId !== null && profile.viewerId !== profile.id
+    const yours = new Set(
+      profile.places.filter((place) => place.yours).map((place) => place.id),
+    )
+    return profile.photos.map((place) => ({
+      ...place,
+      label:
+        comparing && yours.has(place.id)
+          ? `${place.name} · you've been here too`
+          : place.name,
+    }))
+  }, [profile])
   if (!profile)
     return (
       <main className="auth-page social-page">
@@ -88,39 +105,20 @@ function Profile() {
               {profile.name}
             </p>
           )}
-          {profile.places.length === 0 ? (
+          {mapPlaces.length === 0 ? (
             <p>
               No confirmed visits yet. <Link to="/">Explore the map</Link> to
               find a place to visit.
             </p>
           ) : (
-            <div className="social-table-wrap">
-              <table className="social-table">
-                <caption className="sr-only">
-                  {comparing
-                    ? `Places visited by you and ${profile.name}`
-                    : `Places visited by ${profile.name}`}
-                </caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Place</th>
-                    {comparing && <th scope="col">You</th>}
-                    <th scope="col">{comparing ? profile.name : 'Visit'}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {profile.places.map((place) => (
-                    <tr key={place.id}>
-                      <th scope="row">{place.name}</th>
-                      {comparing && (
-                        <td>{place.yours ? 'Visited' : 'Not yet'}</td>
-                      )}
-                      <td>{place.theirs ? 'Visited' : 'Not yet'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <>
+              <VisitedPlacesMap places={mapPlaces} />
+              <ul className="sr-only">
+                {mapPlaces.map((place) => (
+                  <li key={place.id}>{place.label}</li>
+                ))}
+              </ul>
+            </>
           )}
           {!profile.viewerId && (
             <p>

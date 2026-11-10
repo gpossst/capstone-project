@@ -97,6 +97,15 @@ export const comparePlacesSql = `WITH visits AS (${confirmedVisitsSql})
   FROM locations l WHERE l.id IN (SELECT location_id FROM visits WHERE user_id = ? OR user_id = ?)
   ORDER BY l.name, l.id`
 
+// Each place the user visited, with their latest accepted photo of it.
+export const visitedPhotosSql = `SELECT * FROM (
+  SELECT l.id, l.name, l.latitude, l.longitude,
+    (SELECT s.id FROM submissions s
+      WHERE s.location_id = l.id AND s.user_id = ?1 AND s.status = 'accepted'
+      ORDER BY s.created_at DESC, s.id DESC LIMIT 1) AS photoId
+  FROM locations l WHERE l.release_date <= ?2
+) WHERE photoId IS NOT NULL ORDER BY name, id`
+
 export const friendRankingsSql = `${profileStatsSql} WHERE u.id = ? OR u.id IN (
   SELECT CASE WHEN user_id = ? THEN friend_id ELSE user_id END FROM friendships
   WHERE (user_id = ? OR friend_id = ?) AND status = 'accepted')`

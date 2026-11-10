@@ -9,6 +9,7 @@ import {
   updateFriendship,
   validateFriendAction,
   validateUserId,
+  visitedPhotosSql,
 } from './social'
 
 type Profile = { id: string; name: string; points: number; visitCount: number }
@@ -71,9 +72,18 @@ export const getSocialProfile = createServerFn({ method: 'GET' })
       .bind(Date.now(), data)
       .first<Profile>()
     if (!profile) return null
-    const places = await env.DB.prepare(comparePlacesSql)
-      .bind(Date.now(), data, viewerId, data, viewerId)
-      .all<{ id: number; name: string; theirs: number; yours: number }>()
+    const [places, photos] = await Promise.all([
+      env.DB.prepare(comparePlacesSql)
+        .bind(Date.now(), data, viewerId, data, viewerId)
+        .all<{ id: number; name: string; theirs: number; yours: number }>(),
+      env.DB.prepare(visitedPhotosSql).bind(data, Date.now()).all<{
+        id: number
+        name: string
+        latitude: number
+        longitude: number
+        photoId: string
+      }>(),
+    ])
     const friendship =
       viewerId && viewerId !== data
         ? await env.DB.prepare(
@@ -82,5 +92,11 @@ export const getSocialProfile = createServerFn({ method: 'GET' })
             .bind(...[viewerId, data].sort())
             .first<Friendship>()
         : null
-    return { ...profile, viewerId, places: places.results, friendship }
+    return {
+      ...profile,
+      viewerId,
+      places: places.results,
+      photos: photos.results,
+      friendship,
+    }
   })

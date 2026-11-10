@@ -1403,3 +1403,28 @@ a.map-location-button {
   outline: 3px solid var(--ring);
   outline-offset: 2px;
 }
+
+/* Profile visited-places map */
+.visited-map {
+  width: 100%;
+  height: clamp(320px, 60vh, 520px);
+  border: 1px solid var(--input);
+  border-radius: 0.75rem;
+  overflow: hidden;
+  z-index: 0;
+}
+.photo-pin {
+  background: none;
+  border: 0;
+}
+.photo-pin img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  object-fit: cover;
+  border: 3px solid #fff;
+  border-radius: 0.5rem;
+  box-shadow: 0 2px 6px rgb(39 40 42 / 0.45);
+  background: var(--muted);
+}
