@@ -44,7 +44,7 @@ User submissions and admin review are implemented.
 
 ### Cleanup and quality
 
-- [ ] Show `address` and `type` in popups; `getLocations` currently selects only name, description, and coordinates.
+- [x] Show `address` and `type` in popups; `getLocations` currently selects only name, description, and coordinates.
 - [x] Drop the starter `todos` table.
 - [ ] Render TanStack devtools only in development (`__root.tsx` renders them unconditionally).
 - [ ] Email verification and password reset (needs an email provider).
