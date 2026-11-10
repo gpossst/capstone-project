@@ -21,7 +21,7 @@ Admins create locations and give each a release date in the admin app. Once a lo
 - [x] Location CRUD and map picker at `/admin/locations`, integrated from `main`.
 - [x] Decide each location's submission radius (one global value, or a `radius_meters` column per location).
 - [x] Submission review: filter by location or status, view private photos, and accept or reject pending submissions with an optional note.
-- [ ] Users: list, search, change role, ban/delete.
+- [x] Users: list, search, change role, ban/delete.
 
 ### Submissions (completed)
 
