@@ -855,7 +855,7 @@ function Home() {
                       <strong>Type:</strong>{' '}
                       {selectedLocation.type
                         .replace(/[_-]/g, ' ')
-                        .replace(/\b\w/g, (character) =>
+                        .replace(/\b\w/g, (character: string) =>
                           character.toUpperCase(),
                         )}
                     </p>
