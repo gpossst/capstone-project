@@ -13,6 +13,13 @@ import {
   visitedPhotosSql,
 } from './social'
 
+type VisitedPhoto = {
+  id: number
+  name: string
+  latitude: number
+  longitude: number
+  photoId: string | null
+}
 type Profile = { id: string; name: string; points: number; visitCount: number }
 type Friendship = {
   user_id: string
@@ -77,13 +84,9 @@ export const getSocialProfile = createServerFn({ method: 'GET' })
       env.DB.prepare(comparePlacesSql)
         .bind(Date.now(), data, viewerId, data, viewerId)
         .all<{ id: number; name: string; theirs: number; yours: number }>(),
-      env.DB.prepare(visitedPhotosSql).bind(data, Date.now()).all<{
-        id: number
-        name: string
-        latitude: number
-        longitude: number
-        photoId: string | null
-      }>(),
+      env.DB.prepare(visitedPhotosSql)
+        .bind(data, Date.now())
+        .all<VisitedPhoto>(),
     ])
     const friendship =
       viewerId && viewerId !== data
@@ -104,3 +107,13 @@ export const getSocialProfile = createServerFn({ method: 'GET' })
       friendship,
     }
   })
+
+export const getMyVisitedPhotos = createServerFn({ method: 'GET' }).handler(
+  async () => {
+    const session = await requireSession()
+    const { results } = await env.DB.prepare(visitedPhotosSql)
+      .bind(session.user.id, Date.now())
+      .all<VisitedPhoto>()
+    return results
+  },
+)

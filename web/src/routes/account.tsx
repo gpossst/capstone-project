@@ -1,5 +1,5 @@
 import { Link, createFileRoute, redirect } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
   getMyVenmoUsername,
@@ -9,6 +9,8 @@ import { getSession } from '#/lib/auth.functions'
 import { summarizeVisitedLocations } from '#/lib/trips'
 import { getMyPoints } from '#/lib/trips.functions'
 import { getMySubmissions } from '#/lib/submissions.functions'
+import { getMyVisitedPhotos } from '#/lib/social.functions'
+import { VisitedPlacesMap } from '#/components/visited-places-map'
 import { getAdminAccess } from '#/lib/submission-review.functions'
 import SignOutButton from '#/integrations/better-auth/sign-out-button'
 
@@ -19,12 +21,13 @@ export const Route = createFileRoute('/account')({
     return { user: session.user, isAdmin: await getAdminAccess() }
   },
   loader: async () => {
-    const [submissions, points, venmoUsername] = await Promise.all([
+    const [submissions, points, venmoUsername, photos] = await Promise.all([
       getMySubmissions(),
       getMyPoints(),
       getMyVenmoUsername(),
+      getMyVisitedPhotos(),
     ])
-    return { submissions, points, venmoUsername }
+    return { submissions, points, venmoUsername, photos }
   },
   head: () => ({ meta: [{ title: 'Your profile | Capstone' }] }),
   component: Account,
@@ -32,8 +35,19 @@ export const Route = createFileRoute('/account')({
 
 function Account() {
   const { user, isAdmin } = Route.useRouteContext()
-  const { submissions, points, venmoUsername } = Route.useLoaderData()
-  const visitedPlaces = summarizeVisitedLocations(submissions)
+  const { submissions, points, venmoUsername, photos } = Route.useLoaderData()
+  const mapPlaces = useMemo(() => {
+    const earned = new Map(
+      summarizeVisitedLocations(submissions).map((place) => [
+        place.id,
+        place.points,
+      ]),
+    )
+    return photos.map((place) => ({
+      ...place,
+      label: `${place.name} · ${(earned.get(place.id) ?? 0).toLocaleString('en-US')} points earned`,
+    }))
+  }, [submissions, photos])
   return (
     <>
       <nav className="page-nav" aria-label="Page">
@@ -66,21 +80,19 @@ function Account() {
           <h2 id="visited-title" className="display-title">
             Places you’ve visited
           </h2>
-          {visitedPlaces.length === 0 ? (
+          {mapPlaces.length === 0 ? (
             <p>
               Your visited places will appear here once a photo is accepted.
             </p>
           ) : (
-            <ul className="submission-list">
-              {visitedPlaces.map((place) => (
-                <li key={place.id}>
-                  <div>
-                    <h3>{place.name}</h3>
-                    <p>{place.points.toLocaleString('en-US')} points earned</p>
-                  </div>
-                </li>
-              ))}
-            </ul>
+            <>
+              <VisitedPlacesMap places={mapPlaces} />
+              <ul className="sr-only">
+                {mapPlaces.map((place) => (
+                  <li key={place.id}>{place.label}</li>
+                ))}
+              </ul>
+            </>
           )}
         </section>
       </main>
