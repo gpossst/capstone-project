@@ -72,7 +72,7 @@ export const updateAdminUserRole = createServerFn({
     method: 'POST',
 })
 
-    .inputValidator(
+    .validator(
         (value: unknown): { userId: string; role: 'admin' | 'user' } => {
             // Ensure the request contains an object.
             if (!value || typeof value !== 'object') {
@@ -196,7 +196,7 @@ function validateAccountId(value: unknown): { userId: string } {
 export const banAdminUser = createServerFn({
   method: 'POST',
 })
-  .inputValidator(validateAccountBan)
+  .validator(validateAccountBan)
   .handler(async ({ data }) => {
     const administrator = await requireAdmin()
 
@@ -252,7 +252,7 @@ export const banAdminUser = createServerFn({
 export const unbanAdminUser = createServerFn({
   method: 'POST',
 })
-  .inputValidator(validateAccountId)
+  .validator(validateAccountId)
   .handler(async ({ data }) => {
     const administrator = await requireAdmin()
 
@@ -348,7 +348,7 @@ function validateAccountDeletion(value: unknown): {
 export const deleteAdminUser = createServerFn({
   method: 'POST',
 })
-  .inputValidator(validateAccountDeletion)
+  .validator(validateAccountDeletion)
   .handler(async ({ data }) => {
     // Check the administrator's current database role.
     const administrator = await requireAdmin()

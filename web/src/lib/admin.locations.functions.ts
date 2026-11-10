@@ -130,7 +130,7 @@ export const getAdminLocations = createServerFn({
 export const createAdminLocation = createServerFn({
     method: 'POST',
 })
-    .inputValidator((data: LocationInput) => data)
+    .validator((data: LocationInput) => data)
     .handler(async ({ data }) => {
         await requireAdmin()
 
@@ -153,7 +153,7 @@ export const createAdminLocation = createServerFn({
 export const updateAdminLocation = createServerFn({
     method: 'POST',
 })
-    .inputValidator((data: UpdateLocationInput) => data)
+    .validator((data: UpdateLocationInput) => data)
     .handler(async ({ data }) => {
         await requireAdmin()
 
@@ -196,7 +196,7 @@ export const updateAdminLocation = createServerFn({
 export const deleteAdminLocation = createServerFn({
     method: 'POST',
 })
-    .inputValidator((data: { id: number }) => data)
+    .validator((data: { id: number }) => data)
     .handler(async ({ data }) => {
         // Verify administrator authorization before accessing data.
         await requireAdmin()
