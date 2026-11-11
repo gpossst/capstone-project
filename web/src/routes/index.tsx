@@ -2,12 +2,20 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, createFileRoute, useRouter } from '@tanstack/react-router'
 import type * as Leaflet from 'leaflet'
 import {
+  Banknote,
   Bell,
+  CalendarDays,
   Camera,
+  ChevronRight,
   CircleUser,
+  Compass,
+  Footprints,
+  Gift,
   Info,
   LayoutGrid,
   LocateFixed,
+  MapPin,
+  Navigation,
   Trophy,
   Users,
   X,
@@ -1122,72 +1130,107 @@ function Home() {
             <X size={18} aria-hidden="true" />
           </button>
         </div>
+        <p className="info-dates">
+          <CalendarDays size={20} aria-hidden="true" />
+          Thu, Nov 12 – Wed, Nov 18
+        </p>
         <p>
           Thanks for playing! This is our capstone project, and we’re studying
           how different rewards get people out exploring.
         </p>
-        <p>
-          Pick a marker, start a trip, walk there, and upload a photo. Each
-          marker shows its reward.
-        </p>
-        <dl>
-          <dt>Points</dt>
-          <dd>
-            Points track how much of the area you’ve explored. Farther trips
-            earn more.
-          </dd>
-          <dt>Money</dt>
-          <dd>
-            The first person to submit a photo at a money location wins $10.
-            When the week-long competition ends, the top three on the
-            leaderboard win $30, $20, and $10. Add your Venmo on the account
-            page so we can pay you.
-          </dd>
-          <dt>Trinkets</dt>
-          <dd>
-            Complete a trinket location and we’ll tell you where to pick up a
-            small 3D-printed Hokie Bird to prove you made it.
-          </dd>
-        </dl>
+        <ol className="info-steps" aria-label="How it works">
+          {(
+            [
+              [MapPin, 'Pick a marker'],
+              [Navigation, 'Start a trip'],
+              [Footprints, 'Walk there'],
+              [Camera, 'Snap a photo'],
+            ] as const
+          ).map(([Icon, label]) => (
+            <li key={label}>
+              <span className="info-icon">
+                <Icon size={18} aria-hidden="true" />
+              </span>
+              {label}
+            </li>
+          ))}
+        </ol>
+        <h3 className="info-heading">Rewards</h3>
+        <ul className="info-rows">
+          <li>
+            <span className="info-icon">
+              <Compass size={18} aria-hidden="true" />
+            </span>
+            <div>
+              <strong>Points</strong>
+              <p>Every marker. Farther trips earn more.</p>
+            </div>
+          </li>
+          <li>
+            <span className="info-icon">
+              <Banknote size={18} aria-hidden="true" />
+            </span>
+            <div>
+              <strong>Money</strong>
+              <p>
+                First photo at a money marker wins $10. The top three on the
+                leaderboard win $30, $20, and $10 when the competition ends.
+              </p>
+            </div>
+          </li>
+          <li>
+            <span className="info-icon">
+              <Gift size={18} aria-hidden="true" />
+            </span>
+            <div>
+              <strong>Trinkets</strong>
+              <p>
+                Finish a trinket marker and we’ll tell you where to pick up a
+                3D-printed Hokie Bird.
+              </p>
+            </div>
+          </li>
+        </ul>
         {welcome && (
           <>
             <h3 className="info-heading">Make the most of it</h3>
-            <ul className="info-list">
+            <ul className="info-links">
               <li>
                 <Link to="/friends" search={{ q: '' }}>
-                  Add friends
-                </Link>{' '}
-                and compete with them on the leaderboard.
-              </li>
-              <li>
-                Top the <Link to="/leaderboard">leaderboard</Link>: when the
-                competition ends Wednesday, Nov 18, first place wins $30, second
-                $20, and third $10.
-              </li>
-              <li>
-                Add your Venmo on your <Link to="/account">account page</Link>{' '}
-                so we can send your cash rewards.
-              </li>
-              <li>
-                Track every submission you’ve made on the{' '}
-                <Link to="/notifications">notifications page</Link>.
-              </li>
-              <li>
-                See accepted submissions in the{' '}
-                <Link to="/gallery" search={{ page: 1 }}>
-                  gallery
+                  <Users size={18} aria-hidden="true" />
+                  <span>Add friends to compete with</span>
+                  <ChevronRight size={16} aria-hidden="true" />
                 </Link>
-                .
+              </li>
+              <li>
+                <Link to="/leaderboard">
+                  <Trophy size={18} aria-hidden="true" />
+                  <span>Climb the leaderboard</span>
+                  <ChevronRight size={16} aria-hidden="true" />
+                </Link>
+              </li>
+              <li>
+                <Link to="/account">
+                  <CircleUser size={18} aria-hidden="true" />
+                  <span>Add your Venmo for cash rewards</span>
+                  <ChevronRight size={16} aria-hidden="true" />
+                </Link>
+              </li>
+              <li>
+                <Link to="/notifications">
+                  <Bell size={18} aria-hidden="true" />
+                  <span>Track your submissions</span>
+                  <ChevronRight size={16} aria-hidden="true" />
+                </Link>
+              </li>
+              <li>
+                <Link to="/gallery" search={{ page: 1 }}>
+                  <LayoutGrid size={18} aria-hidden="true" />
+                  <span>Browse the gallery</span>
+                  <ChevronRight size={16} aria-hidden="true" />
+                </Link>
               </li>
             </ul>
-            {!session && (
-              <p>
-                <Link to="/signup" className="info-link">
-                  Create an account
-                </Link>{' '}
-                to start earning.
-              </p>
-            )}
           </>
         )}
         <p className="info-note" role="note">
@@ -1218,6 +1261,10 @@ function Home() {
               Share my location
             </button>
           </>
+        ) : welcome && !session ? (
+          <Link to="/signup" className="auth-button">
+            Create an account
+          </Link>
         ) : (
           <button
             type="button"
