@@ -49,19 +49,68 @@ function Friends() {
         </Link>
       </nav>
       <main className="auth-page social-page">
-        <h1 className="display-title">Friends</h1>
-        <p className="social-intro">
-          Explore together. See where you stand and find your next place to
-          visit.
-        </p>
+        <header className="social-header">
+          <h1 className="display-title">Friends</h1>
+          <form
+            className="social-search"
+            onSubmit={(event) => {
+              event.preventDefault()
+              void navigate({ search: { q: query.trim() } })
+            }}
+          >
+            <label htmlFor="friend-search" className="sr-only">
+              Search by username
+            </label>
+            <div>
+              <input
+                id="friend-search"
+                type="search"
+                value={query}
+                maxLength={80}
+                placeholder="Search by username"
+                onChange={(event) => setQuery(event.target.value)}
+              />
+              <button className="auth-button" type="submit">
+                Search
+              </button>
+            </div>
+          </form>
+        </header>
+        {q && (
+          <section aria-label="Search results">
+            <p role="status">
+              {people.length === 30
+                ? 'Showing the first 30 matches. Narrow your search to find more.'
+                : `${people.length} ${people.length === 1 ? 'person' : 'people'} found.`}
+            </p>
+            <ul className="social-list">
+              {people.map((person) => (
+                <li key={person.id}>
+                  <div>
+                    <Link to="/profiles/$userId" params={{ userId: person.id }}>
+                      {person.name}
+                    </Link>
+                    <p>
+                      {person.points} points · {person.visitCount} places
+                      visited
+                    </p>
+                  </div>
+                  <FriendActions
+                    userId={person.id}
+                    viewerId={userId}
+                    connection={
+                      connections.find((c) => c.id === person.id) ?? null
+                    }
+                  />
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         <section aria-labelledby="rankings-title">
           <h2 id="rankings-title" className="display-title">
             Friend rankings
           </h2>
-          <p>
-            Ranked by total points. Equal points share a rank. Visits count
-            distinct confirmed places.
-          </p>
           <div className="social-table-wrap">
             <table className="social-table">
               <caption className="sr-only">
@@ -101,7 +150,7 @@ function Friends() {
             </table>
           </div>
           {rankings.length === 1 && (
-            <p>Add friends below to compare your progress.</p>
+            <p>Search for explorers to compare your progress.</p>
           )}
         </section>
         {requests.length > 0 && (
@@ -125,66 +174,6 @@ function Friends() {
             </ul>
           </section>
         )}
-        <section aria-labelledby="find-title">
-          <h2 id="find-title" className="display-title">
-            Find friends
-          </h2>
-          <form
-            className="social-search"
-            onSubmit={(event) => {
-              event.preventDefault()
-              void navigate({ search: { q: query.trim() } })
-            }}
-          >
-            <label htmlFor="friend-search">Search by username</label>
-            <div>
-              <input
-                id="friend-search"
-                type="search"
-                value={query}
-                maxLength={80}
-                onChange={(event) => setQuery(event.target.value)}
-              />
-              <button className="auth-button" type="submit">
-                Search
-              </button>
-            </div>
-          </form>
-          {q && (
-            <>
-              <p role="status">
-                {people.length === 30
-                  ? 'Showing the first 30 matches. Narrow your search to find more.'
-                  : `${people.length} ${people.length === 1 ? 'person' : 'people'} found.`}
-              </p>
-              <ul className="social-list">
-                {people.map((person) => (
-                  <li key={person.id}>
-                    <div>
-                      <Link
-                        to="/profiles/$userId"
-                        params={{ userId: person.id }}
-                      >
-                        {person.name}
-                      </Link>
-                      <p>
-                        {person.points} points · {person.visitCount} places
-                        visited
-                      </p>
-                    </div>
-                    <FriendActions
-                      userId={person.id}
-                      viewerId={userId}
-                      connection={
-                        connections.find((c) => c.id === person.id) ?? null
-                      }
-                    />
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </section>
       </main>
     </>
   )

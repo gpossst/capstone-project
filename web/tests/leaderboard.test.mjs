@@ -2,11 +2,17 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
-import {
-  getWeekStart,
-  loadLeaderboard,
-  WEEK_MS,
-} from '../src/lib/leaderboard.ts'
+import { loadLeaderboard } from '../src/lib/leaderboard.ts'
+
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000
+
+// Mirrors the award trigger, which still stamps week_start on each award.
+function getWeekStart(now) {
+  const date = new Date(now)
+  date.setUTCHours(0, 0, 0, 0)
+  date.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7))
+  return date.getTime()
+}
 
 const monday = Date.parse('2026-10-26T00:00:00Z')
 
@@ -47,9 +53,6 @@ function fixture() {
         },
       }
     },
-    async batch(statements) {
-      return Promise.all(statements.map((statement) => statement.all()))
-    },
   }
   function award(userId, locationId, points, weekStart = monday) {
     sqlite
@@ -61,34 +64,24 @@ function fixture() {
   return { sqlite, db, award }
 }
 
-test('UTC weeks start on Monday and roll over at exactly midnight', () => {
-  assert.equal(getWeekStart(monday - 1), monday - WEEK_MS)
-  assert.equal(getWeekStart(monday), monday)
-  assert.equal(getWeekStart(monday + WEEK_MS - 1), monday)
-  assert.equal(getWeekStart(monday + WEEK_MS), monday + WEEK_MS)
-})
-
 test('personal rank survives the top-ten limit and includes the exact overtake target', async () => {
   const { sqlite, db, award } = fixture()
   try {
     for (let i = 1; i <= 12; i++) award(`u${i}`, 1, (13 - i) * 10)
     const data = await loadLeaderboard(db, 'u12', monday + 2000)
-    assert.equal(data.weekly.top.length, 10)
-    assert.equal(data.weekly.me.rank, 12)
-    assert.equal(data.weekly.me.position, 12)
-    assert.equal(data.weekly.me.points, 10)
-    assert.equal(data.weekly.me.targetName, 'Player 11')
-    assert.equal(data.weekly.me.pointsNeeded, 11)
+    assert.equal(data.top.length, 10)
+    assert.equal(data.me.rank, 12)
+    assert.equal(data.me.position, 12)
+    assert.equal(data.me.points, 10)
+    assert.equal(data.me.targetName, 'Player 11')
+    assert.equal(data.me.pointsNeeded, 11)
     assert.equal(
-      data.weekly.top.some((row) => row.userId === 'u12'),
+      data.top.some((row) => row.userId === 'u12'),
       false,
     )
+    assert.equal((await loadLeaderboard(db, null, monday + 2000)).me, null)
     assert.equal(
-      (await loadLeaderboard(db, null, monday + 2000)).weekly.me,
-      null,
-    )
-    assert.equal(
-      (await loadLeaderboard(db, 'u1', monday + 2000)).weekly.me.pointsNeeded,
+      (await loadLeaderboard(db, 'u1', monday + 2000)).me.pointsNeeded,
       null,
     )
   } finally {
@@ -102,54 +95,12 @@ test('tied scores share rank; zero-point users can still see their standing', as
     award('u1', 1, 20)
     award('u2', 1, 20)
     const tied = await loadLeaderboard(db, 'u2', monday + 2000)
-    assert.equal(tied.weekly.me.rank, 1)
-    assert.equal(tied.weekly.me.pointsNeeded, 1)
-    assert.equal(tied.weekly.me.targetName, 'Player 1')
+    assert.equal(tied.me.rank, 1)
+    assert.equal(tied.me.pointsNeeded, 1)
+    assert.equal(tied.me.targetName, 'Player 1')
     const zero = await loadLeaderboard(db, 'u12', monday + 2000)
-    assert.equal(zero.weekly.me.rank, 3)
-    assert.equal(zero.weekly.me.points, 0)
-  } finally {
-    sqlite.close()
-  }
-})
-
-test('weekly rollover preserves all-time points and awards tied winners exactly once', async () => {
-  const { sqlite, db, award } = fixture()
-  try {
-    award('u1', 1, 20)
-    award('u2', 1, 20)
-    award('u3', 1, 10)
-    assert.equal(
-      (await loadLeaderboard(db, 'u1', monday + 2000)).myRewards.length,
-      0,
-    )
-    const data = await loadLeaderboard(db, 'u1', monday + WEEK_MS)
-    assert.equal(data.weekly.me.points, 0)
-    assert.equal(data.allTime.me.points, 20)
-    assert.equal(data.winners.length, 2)
-    assert.equal(data.myRewards.length, 1)
-    assert.equal(data.myRewards[0].reward, 'Weekly winner badge')
-    assert.equal(data.myRewards[0].weekStart, monday)
-    await Promise.all([
-      loadLeaderboard(db, 'u1', monday + WEEK_MS),
-      loadLeaderboard(db, 'u2', monday + WEEK_MS),
-    ])
-    assert.equal(
-      sqlite.prepare('SELECT COUNT(*) AS count FROM weekly_rewards').get()
-        .count,
-      2,
-    )
-    // Catch up after another scored week and an empty week, without intervening reads.
-    award('u3', 2, 10, monday + WEEK_MS)
-    const later = await loadLeaderboard(db, 'u3', monday + 3 * WEEK_MS)
-    assert.equal(later.myRewards.length, 1)
-    assert.equal(later.winners[0].userId, 'u3')
-    assert.equal(later.winners[0].weekStart, monday + WEEK_MS)
-    assert.equal(
-      sqlite.prepare('SELECT COUNT(*) AS count FROM weekly_rewards').get()
-        .count,
-      3,
-    )
+    assert.equal(zero.me.rank, 3)
+    assert.equal(zero.me.points, 0)
   } finally {
     sqlite.close()
   }
@@ -211,8 +162,8 @@ test('migration backfills existing accepted locations once, using the earliest r
   }
 })
 
-test('route mileage rounds down and zero-mile acceptances cannot score again or win a week', async () => {
-  const { sqlite, db } = fixture()
+test('route mileage rounds down and zero-mile acceptances cannot score again', () => {
+  const { sqlite } = fixture()
   try {
     const insert = sqlite.prepare(`INSERT INTO submissions
       (id, user_id, location_id, status, latitude, longitude, accuracy, photo_key, photo_type, created_at, updated_at, route_distance_meters)
@@ -252,9 +203,6 @@ test('route mileage rounds down and zero-mile acceptances cannot score again or 
         .get().points,
       0,
     )
-    sqlite.exec('DELETE FROM point_awards WHERE points > 0')
-    const future = Date.now() + 2 * WEEK_MS
-    assert.equal((await loadLeaderboard(db, 'u1', future)).winners.length, 0)
   } finally {
     sqlite.close()
   }

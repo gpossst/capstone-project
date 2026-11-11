@@ -84,7 +84,7 @@ function Account() {
           <SettingForm
             label="Venmo username"
             initial={venmoUsername ?? ''}
-            hint="Enter your Venmo username so we can pay you. Leave blank and save to remove it."
+            hint="Enter your Venmo username so we can pay you. It is never shared with anyone except competition administrators. Leave blank and save to remove it."
             maxLength={31}
             placeholder="@username"
             save={async (username) => {

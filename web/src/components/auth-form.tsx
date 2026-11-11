@@ -34,7 +34,10 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
         return
       }
       await router.invalidate()
-      await router.navigate({ to: '/account' })
+      // New accounts land on the map's welcome dialog.
+      await router.navigate(
+        signup ? { to: '/', hash: 'welcome' } : { to: '/account' },
+      )
     } catch {
       setError('Unable to connect. Please try again.')
     } finally {

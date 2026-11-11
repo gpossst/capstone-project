@@ -153,6 +153,7 @@ button:disabled {
 
 .map-location-button,
 .map-route button,
+.photo-confirm-swap,
 .admin-location-form-panel form > div:last-child button[type='button'] {
   border: 1px solid var(--primary);
   border-radius: 0.5rem;
@@ -165,6 +166,7 @@ button:disabled {
 
 .map-location-button:hover:not(:disabled),
 .map-route button:hover:not(:disabled),
+.photo-confirm-swap:hover:not(:disabled),
 .admin-location-form-panel
   form
   > div:last-child
@@ -541,7 +543,8 @@ button:disabled {
 .map-location-status > [role='status'] {
   margin-top: 0.75rem;
 }
-.map-location-button {
+.map-location-button,
+.photo-confirm-swap {
   width: 100%;
   min-height: 44px;
 }
@@ -638,6 +641,13 @@ a.map-location-button {
   gap: 0.375rem;
   font-weight: 600;
 }
+.photo-confirm-preview {
+  width: 100%;
+  max-height: 30dvh;
+  object-fit: contain;
+  border-radius: 0.5rem;
+  background: var(--muted);
+}
 .upload-signin {
   padding-block: 0.5rem;
   font-weight: 700;
@@ -668,6 +678,78 @@ a.map-location-button {
 .info-dialog dd {
   margin: 0.125rem 0 0;
   color: var(--muted-foreground);
+}
+.info-heading {
+  margin-top: 1.25rem;
+  font-weight: 700;
+}
+.info-list {
+  padding-left: 1.25rem;
+  list-style: disc;
+  color: var(--muted-foreground);
+}
+.info-list li + li {
+  margin-top: 0.375rem;
+}
+.info-list a,
+.info-link {
+  color: var(--primary);
+  font-weight: 600;
+  text-decoration: underline;
+}
+.info-note {
+  padding: 0.75rem;
+  border-left: 3px solid var(--primary);
+  border-radius: 0 0.375rem 0.375rem 0;
+  background: var(--accent);
+  font-size: 0.875rem;
+  display: flex;
+  gap: 0.5rem;
+}
+.info-note svg {
+  flex-shrink: 0;
+  margin-top: 0.125rem;
+  color: var(--primary);
+}
+.info-contact {
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+.info-contact a {
+  color: var(--primary);
+  font-weight: 600;
+  text-decoration: underline;
+}
+.photo-guide-button {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 0.375rem;
+  min-height: 44px;
+  color: var(--primary);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: underline;
+}
+.photo-guide-example div {
+  overflow-x: auto;
+  border-radius: 0.5rem;
+}
+.photo-guide-example img {
+  height: 9rem;
+  max-width: none;
+}
+.photo-guide-example figcaption {
+  margin-top: 0.375rem;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+.photo-guide-example figcaption span {
+  display: block;
+  font-size: 0.75rem;
+}
+.photo-guide-example a {
+  text-decoration: underline;
 }
 .info-dialog .auth-button {
   width: 100%;
@@ -1144,6 +1226,24 @@ a.map-location-button {
   line-height: 1.15;
   margin-bottom: 1rem;
 }
+.social-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem 2rem;
+}
+.social-header h1 {
+  margin-bottom: 0;
+}
+.social-header .social-search {
+  flex: 0 1 26rem;
+}
+@media (max-width: 640px) {
+  .social-header .social-search {
+    flex-basis: 100%;
+  }
+}
 .social-intro,
 .social-page section > p,
 .social-list p {
@@ -1298,54 +1398,87 @@ a.map-location-button {
   align-items: center;
   flex-wrap: wrap;
   gap: 1rem;
+  margin-bottom: 1.5rem;
 }
-.leaderboard-period {
-  display: flex;
-  gap: 0.5rem;
-}
-.leaderboard-period button {
-  min-height: 44px;
-  padding: 0.5rem 1rem;
-  border: 1px solid var(--muted-foreground);
-  border-radius: 0.5rem;
-  cursor: pointer;
-}
-.leaderboard-period button[aria-pressed='true'] {
-  background: var(--foreground);
-  color: var(--background);
-}
-.leaderboard-summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1.5rem 2rem;
-  margin-block: 1.5rem;
-  padding: 1.5rem;
+.leaderboard-prizes {
+  margin-bottom: 1.5rem;
+  padding: 1rem 1.25rem;
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 0.75rem;
-  font-variant-numeric: tabular-nums;
 }
-.leaderboard-summary > div {
-  flex: 1 1 9rem;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.leaderboard-summary > .leaderboard-summary-rank {
-  flex-basis: 100%;
-}
-.leaderboard-summary dt,
-.leaderboard-summary dd + dd {
+.leaderboard-prizes h2 {
   color: var(--muted-foreground);
   font-size: 0.875rem;
-}
-.leaderboard-summary dd {
-  margin: 0.25rem 0 0;
-  font-weight: 700;
-}
-.leaderboard-summary dd + dd {
   font-weight: 400;
 }
-.leaderboard-summary-rank dd:first-of-type {
+.leaderboard-prizes ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  margin-top: 0.5rem;
+  font-variant-numeric: tabular-nums;
+}
+.leaderboard-prizes strong {
+  margin-left: 0.25rem;
+  color: var(--primary);
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 1.5rem;
+}
+.leaderboard-scoring-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.leaderboard-scoring-button:hover {
+  background: var(--accent);
+}
+.leaderboard-scoring-button:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+.leaderboard-scoring {
+  width: min(28rem, calc(100% - 2rem));
+  margin: auto;
+  padding: 1.25rem 1.5rem;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.2);
+}
+.leaderboard-scoring::backdrop {
+  background: rgb(0 0 0 / 0.3);
+}
+.leaderboard-scoring h2 {
+  font-size: 1rem;
+  font-weight: 700;
+}
+.leaderboard-scoring ul {
+  margin-top: 0.5rem;
+  padding-left: 1.25rem;
+  list-style: disc;
+}
+.leaderboard-scoring li {
+  padding-block: 0.25rem;
+  overflow-wrap: anywhere;
+}
+.leaderboard-me {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.leaderboard-me strong {
   color: var(--primary);
   font-family: 'Fraunces', Georgia, serif;
   font-size: 1.75rem;
@@ -1379,31 +1512,6 @@ a.map-location-button {
 .leaderboard-table td.leaderboard-gap {
   text-align: center;
 }
-.leaderboard-details {
-  margin-top: 1.5rem;
-}
-.leaderboard-details + .leaderboard-details {
-  margin-top: 0;
-}
-.leaderboard-details summary {
-  min-height: 44px;
-  align-content: center;
-  font-weight: 600;
-  cursor: pointer;
-}
-.leaderboard-details ul {
-  padding-left: 1.25rem;
-  list-style: disc;
-}
-.leaderboard-details li {
-  padding-block: 0.25rem;
-  overflow-wrap: anywhere;
-}
-.leaderboard-details summary:focus-visible {
-  outline: 3px solid var(--ring);
-  outline-offset: 2px;
-}
-
 /* Profile visited-places map */
 .visited-map {
   width: 100%;

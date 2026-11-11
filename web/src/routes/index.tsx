@@ -3,8 +3,9 @@ import { Link, createFileRoute, useRouter } from '@tanstack/react-router'
 import type * as Leaflet from 'leaflet'
 import {
   Bell,
-  CircleHelp,
+  Camera,
   CircleUser,
+  Info,
   LayoutGrid,
   LocateFixed,
   Trophy,
@@ -80,7 +81,7 @@ export const Route = createFileRoute('/')({
 function Home() {
   const locations = Route.useLoaderData()
   const router = useRouter()
-  const { data: session } = authClient.useSession()
+  const { data: session, isPending: sessionPending } = authClient.useSession()
   const photoInput = useRef<HTMLInputElement>(null)
   // The marker the open file picker is for. GPS can drop while it's open.
   const photoLocation = useRef<Location | null>(null)
@@ -89,6 +90,16 @@ function Home() {
     'preparing' | 'uploading' | null
   >(null)
   const uploading = uploadState !== null
+  // A chosen photo waits here for the user to confirm or swap it.
+  const [pendingPhoto, setPendingPhoto] = useState<{
+    file: File
+    url: string
+    location: Location
+  } | null>(null)
+  useEffect(() => {
+    if (!pendingPhoto) return
+    return () => URL.revokeObjectURL(pendingPhoto.url)
+  }, [pendingPhoto])
   const [uploadMessage, setUploadMessage] = useState('')
   const [uploadError, setUploadError] = useState('')
   const [trip, setTrip] =
@@ -307,6 +318,7 @@ function Home() {
       if (tripRef.current) data.set('tripId', tripRef.current.id)
       setUploadState('uploading')
       const submitted = await submitPhoto({ data })
+      setPendingPhoto(null)
       tripRef.current = null
       setTrip(null)
       setSelectedLocation((selected: Location | null) =>
@@ -345,8 +357,20 @@ function Home() {
   )
   const [estimate, setEstimate] = useState('')
   const infoDialog = useRef<HTMLDialogElement>(null)
+  const photoGuide = useRef<HTMLDialogElement>(null)
   // True until the user asks to share location from the intro.
   const [askLocation, setAskLocation] = useState(false)
+  // Signed-out visitors and brand-new accounts get the extended intro.
+  const [welcome, setWelcome] = useState(false)
+  useEffect(() => {
+    if (sessionPending) return
+    const justSignedUp = window.location.hash === '#welcome'
+    if (session && !justSignedUp) return
+    if (justSignedUp)
+      history.replaceState(history.state, '', window.location.pathname)
+    setWelcome(true)
+    if (!infoDialog.current?.open) infoDialog.current?.showModal()
+  }, [sessionPending])
   const routeToRef = useRef<
     ((location: Location, fix?: GeolocationPosition) => void) | null
   >(null)
@@ -685,7 +709,7 @@ function Home() {
           if (disposed) return
           if (state !== 'prompt') return requestLocation.current?.()
           setAskLocation(true)
-          infoDialog.current?.showModal()
+          if (!infoDialog.current?.open) infoDialog.current?.showModal()
         })
       syncTripRoute.current()
     })
@@ -726,6 +750,17 @@ function Home() {
             ? EARNED_MESSAGE
             : `${formatPoints(reward.points)} after approval`
 
+  const photoGuideButton = (
+    <button
+      type="button"
+      className="photo-guide-button"
+      onClick={() => photoGuide.current?.showModal()}
+    >
+      <Camera size={16} aria-hidden="true" />
+      What makes a good photo?
+    </button>
+  )
+
   return (
     <>
       <div ref={container} className="h-dvh w-full" />
@@ -744,11 +779,11 @@ function Home() {
         <button
           type="button"
           className="map-icon-button"
-          aria-label="How it works"
-          title="How it works"
+          aria-label="Info"
+          title="Info"
           onClick={() => infoDialog.current?.showModal()}
         >
-          <CircleHelp size={20} aria-hidden="true" />
+          <Info size={20} aria-hidden="true" />
         </button>
         <Link
           to="/leaderboard"
@@ -853,6 +888,7 @@ function Home() {
                   Log in to start trip
                 </Link>
               )}
+              {photoGuideButton}
             </div>
           )}
         {!trip &&
@@ -875,7 +911,57 @@ function Home() {
               )}
             </div>
           )}
-        {target && (
+        {pendingPhoto && (
+          <div className="map-upload">
+            <div className="map-selected-header">
+              <div>
+                <h2>Submit this photo?</h2>
+                <p>{pendingPhoto.location.name}</p>
+              </div>
+              <button
+                type="button"
+                className="map-selected-close"
+                aria-label="Discard photo"
+                disabled={uploading}
+                onClick={() => setPendingPhoto(null)}
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            </div>
+            <img
+              className="photo-confirm-preview"
+              src={pendingPhoto.url}
+              alt="Your selected photo"
+            />
+            {trip && <p>Submitting ends your trip.</p>}
+            <button
+              type="button"
+              className="auth-button"
+              disabled={uploading || tripBusy}
+              onClick={() =>
+                void upload(pendingPhoto.file, pendingPhoto.location)
+              }
+            >
+              {uploadState === 'preparing'
+                ? 'Preparing photo…'
+                : uploadState === 'uploading'
+                  ? 'Uploading photo…'
+                  : 'Submit photo'}
+            </button>
+            <button
+              type="button"
+              className="photo-confirm-swap"
+              disabled={uploading}
+              onClick={() => {
+                photoLocation.current = pendingPhoto.location
+                photoInput.current?.click()
+              }}
+            >
+              Choose a different photo
+            </button>
+          </div>
+        )}
+        {target && !pendingPhoto && (
           <div className="map-upload">
             {nearby.length > 1 ? (
               <label>
@@ -914,11 +1000,7 @@ function Home() {
                     photoInput.current?.click()
                   }}
                 >
-                  {uploadState === 'preparing'
-                    ? 'Preparing photo…'
-                    : uploadState === 'uploading'
-                      ? 'Uploading photo…'
-                      : 'Upload a photo'}
+                  Upload a photo
                 </button>
                 <p className="text-sm text-muted-foreground">
                   Accepted photos appear in the public gallery.
@@ -929,9 +1011,10 @@ function Home() {
                 Sign in to upload a photo
               </Link>
             )}
+            {photoGuideButton}
           </div>
         )}
-        {trip && (
+        {trip && !pendingPhoto && (
           <div className="map-upload">
             {!target && tripDestination && (
               <>
@@ -961,9 +1044,9 @@ function Home() {
                 {tripBusy ? 'Canceling trip…' : 'Cancel trip'}
               </button>
             </div>
+            {!target && photoGuideButton}
           </div>
         )}
-        {uploading && !target && <p role="status">Uploading your photo…</p>}
         {uploadError && (
           <p role="alert" className="auth-error">
             {uploadError}
@@ -976,9 +1059,10 @@ function Home() {
         ref={infoDialog}
         className="info-dialog"
         aria-labelledby="info-dialog-title"
+        onClose={() => setWelcome(false)}
       >
         <div className="map-selected-header">
-          <h2 id="info-dialog-title">How it works</h2>
+          <h2 id="info-dialog-title">{welcome ? 'Welcome!' : 'Info'}</h2>
           <button
             type="button"
             className="map-selected-close"
@@ -989,31 +1073,88 @@ function Home() {
           </button>
         </div>
         <p>
+          Thanks for playing! This is our capstone project, and we’re studying
+          how different rewards get people out exploring.
+        </p>
+        <p>
           Pick a marker, start a trip, walk there, and upload a photo. Each
-          marker shows what it rewards.
+          marker shows its reward.
         </p>
         <dl>
           <dt>Points</dt>
           <dd>
-            Points track your journey learning the area over time. You earn them
-            once your photo is approved, and farther trips earn more.
-          </dd>
-          <dt>Trinkets</dt>
-          <dd>
-            Trinkets are collectibles, like keychains, that you get by visiting
-            different locations. Show them off to your friends.
+            Points track how much of the area you’ve explored. Farther trips
+            earn more.
           </dd>
           <dt>Money</dt>
           <dd>
-            Money is how we pay you for visiting special locations that are a
-            high priority for us.
+            The first person to submit a photo at a money location wins $10.
+            When the week-long competition ends, the top three on the
+            leaderboard win $30, $20, and $10. Add your Venmo on the account
+            page so we can pay you.
+          </dd>
+          <dt>Trinkets</dt>
+          <dd>
+            Complete a trinket location and we’ll tell you where to pick up a
+            small 3D-printed Hokie Bird to prove you made it.
           </dd>
         </dl>
+        {welcome && (
+          <>
+            <h3 className="info-heading">Make the most of it</h3>
+            <ul className="info-list">
+              <li>
+                <Link to="/friends" search={{ q: '' }}>
+                  Add friends
+                </Link>{' '}
+                and compete with them on the leaderboard.
+              </li>
+              <li>
+                Top the <Link to="/leaderboard">leaderboard</Link>: when the
+                competition ends Wednesday, Nov 18, first place wins $30, second
+                $20, and third $10.
+              </li>
+              <li>
+                Add your Venmo on your <Link to="/account">account page</Link>{' '}
+                so we can send your cash rewards.
+              </li>
+              <li>
+                Track every submission you’ve made on the{' '}
+                <Link to="/notifications">notifications page</Link>.
+              </li>
+              <li>
+                See accepted submissions in the{' '}
+                <Link to="/gallery" search={{ page: 1 }}>
+                  gallery
+                </Link>
+                .
+              </li>
+            </ul>
+            {!session && (
+              <p>
+                <Link to="/signup" className="info-link">
+                  Create an account
+                </Link>{' '}
+                to start earning.
+              </p>
+            )}
+          </>
+        )}
+        <p className="info-note" role="note">
+          <Info size={16} aria-hidden="true" />
+          All rewards require approval. We review every submission, so rewards
+          aren’t instant, and only clear, good-quality photos of the location
+          are approved.
+        </p>
+        <p className="info-contact">
+          Found a bug or need help? Email Garrett Post at{' '}
+          <a href="mailto:gpost@vt.edu">gpost@vt.edu</a>.
+        </p>
         {askLocation ? (
           <>
             <p>
-              We use your location to route you to markers and confirm you’re
-              there.
+              We use your location to route you to markers and confirm you’ve
+              arrived.
             </p>
             <button
               type="button"
@@ -1037,6 +1178,91 @@ function Home() {
           </button>
         )}
       </dialog>
+      <dialog
+        ref={photoGuide}
+        className="info-dialog"
+        aria-labelledby="photo-guide-title"
+      >
+        <div className="map-selected-header">
+          <h2 id="photo-guide-title">What makes a good photo</h2>
+          <button
+            type="button"
+            className="map-selected-close"
+            aria-label="Close"
+            onClick={() => photoGuide.current?.close()}
+          >
+            <X size={18} aria-hidden="true" />
+          </button>
+        </div>
+        <p>
+          This project is also an investigation into open-source intelligence
+          (OSINT): building a useful picture of places from publicly available
+          information. Photos like yours can give emergency responders context
+          about an area before they arrive, and they improve the information
+          anyone can look up.
+        </p>
+        <h3 className="info-heading">The best submissions</h3>
+        <ul className="info-list">
+          <li>
+            <strong>Are panoramas.</strong> Most phone cameras have a Pano mode.
+            If yours doesn’t, frame as wide as you can (try the 0.5× lens).
+          </li>
+          <li>
+            <strong>Show the full area,</strong> not just one detail or a
+            close-up.
+          </li>
+          <li>
+            <strong>Include landmarks</strong> like buildings, towers, signs, or
+            mountains that help pin down where you were standing.
+          </li>
+        </ul>
+        <h3 className="info-heading">Examples</h3>
+        <figure className="photo-guide-example">
+          <div>
+            <img
+              src="/examples/drillfield-panorama.jpg"
+              alt="A 360-degree panorama of the Drillfield, with Burruss Hall and the surrounding campus buildings along the horizon"
+              loading="lazy"
+            />
+          </div>
+          <figcaption>
+            A full 360° panorama of the Drillfield. Burruss Hall and the ring of
+            buildings make the spot easy to place. Scroll to see it all.
+            <span>Photo: Tae Yoon Park, public domain.</span>
+          </figcaption>
+        </figure>
+        <figure className="photo-guide-example">
+          <div>
+            <img
+              src="/examples/lane-stadium-panorama.jpg"
+              alt="A phone panorama of Lane Stadium from the upper stands, showing the whole field, the scoreboard, Cassell Coliseum, and the mountains beyond"
+              loading="lazy"
+            />
+          </div>
+          <figcaption>
+            A phone panorama of Lane Stadium. It takes in the whole bowl plus
+            Cassell Coliseum and the mountains behind it.
+            <span>
+              Photo: CBGator87,{' '}
+              <a
+                href="https://creativecommons.org/licenses/by-sa/3.0/"
+                target="_blank"
+                rel="noreferrer"
+              >
+                CC BY-SA 3.0
+              </a>
+              .
+            </span>
+          </figcaption>
+        </figure>
+        <button
+          type="button"
+          className="auth-button"
+          onClick={() => photoGuide.current?.close()}
+        >
+          Got it
+        </button>
+      </dialog>
       {/* Outside the card: the card unmounts when GPS drops, which would
           discard a photo chosen while the picker is open. */}
       <input
@@ -1047,8 +1273,15 @@ function Home() {
         onChange={(event) => {
           const photo = event.target.files?.[0]
           event.target.value = ''
-          if (photo && photoLocation.current)
-            void upload(photo, photoLocation.current)
+          const location = photoLocation.current
+          if (photo && location) {
+            setUploadError('')
+            setPendingPhoto({
+              file: photo,
+              url: URL.createObjectURL(photo),
+              location,
+            })
+          }
         }}
       />
     </>
