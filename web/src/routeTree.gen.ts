@@ -20,6 +20,7 @@ import { Route as SignupRouteImport } from './routes/signup'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as AdminLocationsRouteImport } from './routes/admin/locations'
 import { Route as AdminSubmissionsRouteImport } from './routes/admin/submissions'
+import { Route as AdminUsersRouteImport } from './routes/admin/users'
 import { Route as ProfilesUserIdRouteImport } from './routes/profiles/$userId'
 import { Route as UsersUserIdRouteImport } from './routes/users.$userId'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
@@ -81,6 +82,11 @@ const AdminSubmissionsRoute = AdminSubmissionsRouteImport.update({
   path: '/admin/submissions',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminUsersRoute = AdminUsersRouteImport.update({
+  id: '/admin/users',
+  path: '/admin/users',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ProfilesUserIdRoute = ProfilesUserIdRouteImport.update({
   id: '/profiles/$userId',
   path: '/profiles/$userId',
@@ -118,6 +124,7 @@ export interface FileRoutesByFullPath {
   '/signup': typeof SignupRoute
   '/admin/locations': typeof AdminLocationsRoute
   '/admin/submissions': typeof AdminSubmissionsRoute
+  '/admin/users': typeof AdminUsersRoute
   '/profiles/$userId': typeof ProfilesUserIdRoute
   '/users/$userId': typeof UsersUserIdRoute
   '/admin/': typeof AdminIndexRoute
@@ -136,6 +143,7 @@ export interface FileRoutesByTo {
   '/signup': typeof SignupRoute
   '/admin/locations': typeof AdminLocationsRoute
   '/admin/submissions': typeof AdminSubmissionsRoute
+  '/admin/users': typeof AdminUsersRoute
   '/profiles/$userId': typeof ProfilesUserIdRoute
   '/users/$userId': typeof UsersUserIdRoute
   '/admin': typeof AdminIndexRoute
@@ -155,6 +163,7 @@ export interface FileRoutesById {
   '/signup': typeof SignupRoute
   '/admin/locations': typeof AdminLocationsRoute
   '/admin/submissions': typeof AdminSubmissionsRoute
+  '/admin/users': typeof AdminUsersRoute
   '/profiles/$userId': typeof ProfilesUserIdRoute
   '/users/$userId': typeof UsersUserIdRoute
   '/admin/': typeof AdminIndexRoute
@@ -175,6 +184,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/admin/locations'
     | '/admin/submissions'
+    | '/admin/users'
     | '/profiles/$userId'
     | '/users/$userId'
     | '/admin/'
@@ -193,6 +203,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/admin/locations'
     | '/admin/submissions'
+    | '/admin/users'
     | '/profiles/$userId'
     | '/users/$userId'
     | '/admin'
@@ -211,6 +222,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/admin/locations'
     | '/admin/submissions'
+    | '/admin/users'
     | '/profiles/$userId'
     | '/users/$userId'
     | '/admin/'
@@ -230,6 +242,7 @@ export interface RootRouteChildren {
   SignupRoute: typeof SignupRoute
   AdminLocationsRoute: typeof AdminLocationsRoute
   AdminSubmissionsRoute: typeof AdminSubmissionsRoute
+  AdminUsersRoute: typeof AdminUsersRoute
   ProfilesUserIdRoute: typeof ProfilesUserIdRoute
   UsersUserIdRoute: typeof UsersUserIdRoute
   AdminIndexRoute: typeof AdminIndexRoute
@@ -317,6 +330,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminSubmissionsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin/users': {
+      id: '/admin/users'
+      path: '/admin/users'
+      fullPath: '/admin/users'
+      preLoaderRoute: typeof AdminUsersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/profiles/$userId': {
       id: '/profiles/$userId'
       path: '/profiles/$userId'
@@ -366,6 +386,7 @@ const rootRouteChildren: RootRouteChildren = {
   SignupRoute: SignupRoute,
   AdminLocationsRoute: AdminLocationsRoute,
   AdminSubmissionsRoute: AdminSubmissionsRoute,
+  AdminUsersRoute: AdminUsersRoute,
   ProfilesUserIdRoute: ProfilesUserIdRoute,
   UsersUserIdRoute: UsersUserIdRoute,
   AdminIndexRoute: AdminIndexRoute,

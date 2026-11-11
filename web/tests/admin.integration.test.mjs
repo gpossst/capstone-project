@@ -4,15 +4,20 @@ import { execFileSync } from 'node:child_process'
 import { test } from 'node:test'
 import { fromCrossJSON, toJSONAsync } from 'seroval'
 import { createDefaultSerovalPlugins } from '@tanstack/router-core/ssr/client'
+import { fileURLToPath } from 'node:url'
 
 const origin = process.env.SUBMISSIONS_TEST_ORIGIN ?? 'http://localhost:3001'
 assert.ok(['localhost', '127.0.0.1'].includes(new URL(origin).hostname))
 const plugins = createDefaultSerovalPlugins()
 function sql(command) {
+  const wranglerPath = fileURLToPath(
+    new URL('../node_modules/wrangler/bin/wrangler.js', import.meta.url),
+  )
+
   execFileSync(
-    'npx',
+    process.execPath,
     [
-      'wrangler',
+      wranglerPath,
       'd1',
       'execute',
       'DB',
@@ -24,10 +29,13 @@ function sql(command) {
       '--command',
       command,
     ],
-    { cwd: new URL('..', import.meta.url), stdio: 'pipe' },
+    {
+      cwd: new URL('..', import.meta.url),
+      stdio: 'pipe',
+    },
   )
 }
-async function signup() {
+async function signup({ asAdmin = false } = {}) {
   const response = await fetch(`${origin}/api/auth/sign-up/email`, {
     method: 'POST',
     headers: {
@@ -39,12 +47,16 @@ async function signup() {
       name: `admin_${randomUUID().slice(0, 8)}`,
       email: `admin-${randomUUID()}@example.com`,
       password: 'Testing-passphrase-123!',
-      role: 'admin',
     }),
   })
   assert.equal(response.status, 200, await response.clone().text())
   const body = await response.json()
   assert.match(body.user.id, /^[a-zA-Z0-9-]+$/)
+  // Test-only administrator setup.
+  // Real users must never be able to choose their role during signup.
+  if (asAdmin) {
+    sql(`UPDATE user SET role = 'admin' WHERE id = '${body.user.id}'`)
+  }
   return {
     id: body.user.id,
     cookie: response.headers
@@ -113,7 +125,7 @@ function createLocation() {
 
 test('admin authorization, private photos and review decisions', async () => {
   const owner = await signup()
-  const admin = await signup()
+  const admin = await signup({ asAdmin: true })
   assert.equal(
     (await rpc('getMySubmissions', undefined, undefined, 'submissions')).status,
     401,
@@ -124,9 +136,15 @@ test('admin authorization, private photos and review decisions', async () => {
     [],
   )
   assert.equal(
-    (await rpc('getAdminAccess', admin.cookie)).result,
+    (await rpc('getAdminAccess', owner.cookie)).result,
     false,
     'signup cannot grant an admin role',
+  )
+
+  assert.equal(
+    (await rpc('getAdminAccess', admin.cookie)).result,
+    true,
+    'test administrator should have admin access',
   )
   for (const [name, data] of [['getAdminData'], ['reviewSubmission', {}]]) {
     assert.equal((await rpc(name, undefined, data)).status, 401, name)
@@ -275,8 +293,7 @@ test('admin authorization, private photos and review decisions', async () => {
 test('admin-created locations integrate with route scoring, review and public photos', async () => {
   const owner = await signup()
   const other = await signup()
-  const admin = await signup()
-  sql(`UPDATE user SET role = 'admin' WHERE id = '${admin.id}'`)
+  const admin = await signup({ asAdmin: true })
   const location = (
     await rpc('createAdminLocation', admin.cookie, values, 'admin.locations')
   ).result
@@ -411,7 +428,7 @@ test('admin-created locations integrate with route scoring, review and public ph
   const before = (
     await rpc('getLeaderboard', owner.cookie, undefined, 'leaderboard')
   ).result
-  assert.equal(before.allTime.me.points, 0)
+  assert.equal(before.me.points, 0)
   const reviewed = await rpc('reviewSubmission', admin.cookie, {
     id: submitted.result.id,
     status: 'accepted',
@@ -422,7 +439,7 @@ test('admin-created locations integrate with route scoring, review and public ph
     await rpc('getLeaderboard', owner.cookie, undefined, 'leaderboard')
   ).result
   assert.equal(
-    after.allTime.me.points,
+    after.me.points,
     Math.floor(stopped.result.distanceMeters / 16.09344),
   )
 
@@ -517,4 +534,85 @@ test('admin-created locations integrate with route scoring, review and public ph
     `DELETE FROM user WHERE id IN ('${owner.id}', '${other.id}', '${admin.id}')`,
   )
   sql(`DELETE FROM locations WHERE id = ${location.id}`)
+})
+
+test('admin user management protects roles, bans and account deletion', async () => {
+  const admin = await signup({ asAdmin: true })
+  const target = await signup()
+  const manage = (name, cookie, data) => rpc(name, cookie, data, 'admin.users')
+  for (const [name, data] of [
+    ['getAdminUsers', undefined],
+    ['updateAdminUserRole', { userId: admin.id, role: 'user' }],
+    ['banAdminUser', { userId: admin.id, reason: 'Test ban' }],
+    ['unbanAdminUser', { userId: admin.id }],
+    ['deleteAdminUser', { userId: admin.id, confirmEmail: 'test@example.com' }],
+  ]) {
+    assert.equal((await manage(name, undefined, data)).status, 401, name)
+    assert.equal((await manage(name, target.cookie, data)).status, 403, name)
+  }
+  const users = (await manage('getAdminUsers', admin.cookie)).result
+  const account = users.find((row) => row.id === target.id)
+  assert.ok(account)
+  assert.equal('password' in account, false)
+  assert.match(
+    (
+      await manage('updateAdminUserRole', admin.cookie, {
+        userId: admin.id,
+        role: 'user',
+      })
+    ).error.message,
+    /own administrator role/,
+  )
+  assert.match(
+    (
+      await manage('banAdminUser', admin.cookie, {
+        userId: admin.id,
+        reason: 'Test ban',
+      })
+    ).error.message,
+    /own account/,
+  )
+  assert.equal(
+    (
+      await manage('banAdminUser', admin.cookie, {
+        userId: target.id,
+        reason: 'Test ban',
+      })
+    ).result.banned,
+    true,
+  )
+  assert.equal(
+    await (
+      await fetch(`${origin}/api/auth/get-session`, {
+        headers: { Cookie: target.cookie },
+      })
+    ).json(),
+    null,
+  )
+  assert.equal(
+    (
+      await manage('unbanAdminUser', admin.cookie, {
+        userId: target.id,
+      })
+    ).result.banned,
+    false,
+  )
+  assert.match(
+    (
+      await manage('deleteAdminUser', admin.cookie, {
+        userId: target.id,
+        confirmEmail: 'wrong@example.com',
+      })
+    ).error.message,
+    /blocked/,
+  )
+  const deleted = await manage('deleteAdminUser', admin.cookie, {
+    userId: target.id,
+    confirmEmail: account.email,
+  })
+  assert.ok(
+    deleted.result?.deleted,
+    deleted.error?.message ?? JSON.stringify(deleted),
+  )
+  sql(`DELETE FROM user WHERE id = '${admin.id}'`)
 })

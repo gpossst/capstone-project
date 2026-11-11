@@ -24,6 +24,8 @@ export const getLocations = createServerFn({ method: 'GET' }).handler(
         id: locations.id,
         name: locations.name,
         description: locations.description,
+        address: locations.address,
+        type: locations.type,
         compensation: locations.compensation,
         latitude: locations.latitude,
         longitude: locations.longitude,
@@ -34,31 +36,31 @@ export const getLocations = createServerFn({ method: 'GET' }).handler(
           lte(locations.releaseDate, new Date()),
           session
             ? or(
-                exists(
-                  db
-                    .select({ id: trips.id })
-                    .from(trips)
-                    .where(
-                      and(
-                        eq(trips.userId, session.user.id),
-                        isNull(trips.endedAt),
-                        eq(trips.destinationId, locations.id),
-                      ),
+              exists(
+                db
+                  .select({ id: trips.id })
+                  .from(trips)
+                  .where(
+                    and(
+                      eq(trips.userId, session.user.id),
+                      isNull(trips.endedAt),
+                      eq(trips.destinationId, locations.id),
                     ),
-                ),
-                notExists(
-                  db
-                    .select({ id: submissions.id })
-                    .from(submissions)
-                    .where(
-                      and(
-                        eq(submissions.userId, session.user.id),
-                        eq(submissions.locationId, locations.id),
-                        inArray(submissions.status, ['pending', 'accepted']),
-                      ),
+                  ),
+              ),
+              notExists(
+                db
+                  .select({ id: submissions.id })
+                  .from(submissions)
+                  .where(
+                    and(
+                      eq(submissions.userId, session.user.id),
+                      eq(submissions.locationId, locations.id),
+                      inArray(submissions.status, ['pending', 'accepted']),
                     ),
-                ),
-              )
+                  ),
+              ),
+            )
             : undefined,
         ),
       )

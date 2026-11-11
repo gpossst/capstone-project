@@ -6,6 +6,12 @@ import { APIError } from 'better-auth/api'
 import { isUsernameTaken, validateUsername } from '#/lib/account'
 import { getDb } from '#/db'
 import * as schema from '#/db/schema'
+import { admin } from 'better-auth/plugins'
+import {
+  adminAccessControl,
+  administratorRole,
+  regularUserRole,
+} from '#/lib/admin.permissions'
 
 export function getAuth() {
   if (!env.BETTER_AUTH_SECRET || env.BETTER_AUTH_SECRET.length < 32) {
@@ -67,6 +73,18 @@ export function getAuth() {
         },
       },
     },
-    plugins: [tanstackStartCookies()],
+    plugins: [
+      admin({
+        defaultRole: 'user',
+
+        ac: adminAccessControl,
+
+        roles: {
+          admin: administratorRole,
+          user: regularUserRole,
+        },
+      }),
+      tanstackStartCookies(),
+    ],
   })
 }

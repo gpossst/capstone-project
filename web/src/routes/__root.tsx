@@ -41,18 +41,23 @@ function RootDocument({ children }: { children: React.ReactNode }) {
       </head>
       <body>
         <LocationGate>{children}</LocationGate>
-        <TanStackDevtools
-          config={{
-            // Bottom-right covered the map sheet's Cancel trip button on phones.
-            position: 'middle-right',
-          }}
-          plugins={[
-            {
-              name: 'Tanstack Router',
-              render: <TanStackRouterDevtoolsPanel />,
-            },
-          ]}
-        />
+
+        {/* Only display debugging tools during local development. */}
+        {import.meta.env.DEV && (
+          <TanStackDevtools
+            config={{
+              // Bottom-right covered the map sheet's Cancel trip button on phones.
+              position: 'middle-right',
+            }}
+            plugins={[
+              {
+                name: 'Tanstack Router',
+                render: <TanStackRouterDevtoolsPanel />,
+              },
+            ]}
+          />
+        )}
+
         <Scripts />
       </body>
     </html>
@@ -63,7 +68,7 @@ function LocationGate({ children }: { children: React.ReactNode }) {
   const [allowed, setAllowed] = useState(false)
   const [message, setMessage] = useState('Enable location to use the app.')
   const requestLocation = () => {
-    if (!window.isSecureContext || !navigator.geolocation) {
+    if (!window.isSecureContext || !('geolocation' in navigator)) {
       setMessage(
         'Location requires a supported browser and HTTPS or localhost.',
       )
@@ -86,7 +91,7 @@ function LocationGate({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let disposed = false
     let permission: PermissionStatus | undefined
-    if (window.isSecureContext && navigator.permissions) {
+    if (window.isSecureContext && 'permissions' in navigator) {
       void navigator.permissions
         .query({ name: 'geolocation' })
         .then((result) => {

@@ -19,6 +19,15 @@ export const user = sqliteTable('user', {
   role: text('role', { enum: ['user', 'admin'] })
     .notNull()
     .default('user'),
+    banned: integer('banned', { mode: 'boolean' })
+    .notNull()
+    .default(false),
+
+  // Optional explanation recorded when an account is banned.
+  banReason: text('ban_reason'),
+
+  // Optional expiration time for temporary account bans.
+  banExpires: timestamp('ban_expires'),
   emailVerified: integer('email_verified', { mode: 'boolean' })
     .notNull()
     .default(false),
@@ -47,6 +56,7 @@ export const session = sqliteTable(
       .$onUpdate(() => new Date()),
     ipAddress: text('ip_address'),
     userAgent: text('user_agent'),
+    impersonatedBy: text('impersonated_by'),
     userId: text('user_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
