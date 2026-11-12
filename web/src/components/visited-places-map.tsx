@@ -14,6 +14,10 @@ export type VisitedPlace = {
 export const PIN_SVG =
   '<svg width="28" height="40" viewBox="0 0 28 40" aria-hidden="true"><path fill="#861f41" stroke="#fff" stroke-width="2" d="M14 1C6.8 1 1 6.8 1 14c0 9.8 13 25 13 25s13-15.2 13-25C27 6.8 21.2 1 14 1Z"/><circle cx="14" cy="14" r="5" fill="#e5751f"/></svg>'
 
+// Same pin with colors swapped, for locations released in the last 24 hours.
+export const NEW_PIN_SVG =
+  '<svg width="28" height="40" viewBox="0 0 28 40" aria-hidden="true"><path fill="#e5751f" stroke="#fff" stroke-width="2" d="M14 1C6.8 1 1 6.8 1 14c0 9.8 13 25 13 25s13-15.2 13-25C27 6.8 21.2 1 14 1Z"/><circle cx="14" cy="14" r="5" fill="#861f41"/></svg>'
+
 const photoUrl = (id: string) => `/api/gallery/${encodeURIComponent(id)}/photo`
 
 // Leaflet needs the browser, so it loads after mount (the app is SSR'd).

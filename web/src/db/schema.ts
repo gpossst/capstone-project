@@ -128,7 +128,7 @@ export const locations = sqliteTable(
     address: text('address'),
     type: text('type').notNull().default('location'),
     compensation: text('compensation', {
-      enum: ['points', 'money', 'keychain'],
+      enum: ['points', 'money'],
     })
       .notNull()
       .default('points'),

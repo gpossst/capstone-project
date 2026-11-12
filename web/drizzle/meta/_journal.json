@@ -106,6 +106,13 @@
       "when": 1794444113255,
       "tag": "0014_multi_photo_submissions",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "6",
+      "when": 1794505030165,
+      "tag": "0015_remove_keychain_compensation",
+      "breakpoints": true
     }
   ]
 }

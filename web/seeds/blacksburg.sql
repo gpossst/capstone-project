@@ -24,7 +24,6 @@ WHERE NOT EXISTS (
 
 UPDATE locations SET compensation = CASE
   WHEN name IN ('Downtown Discovery', 'Southside Stop', 'Northeast Lookout') THEN 'money'
-  WHEN name IN ('Campus Corner', 'East End Explorer', 'Southwest Adventure') THEN 'keychain'
   ELSE 'points'
 END
 WHERE type = 'sample';

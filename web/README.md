@@ -210,8 +210,7 @@ including a zero award for an unquoted destination, and later trips to that
 location earn nothing. Pending and rejected submissions earn zero. Trips already in progress without a saved quote must be canceled
 and restarted to lock one. Canceling a trip keeps earned and pending awards.
 
-Each location has a compensation type (points only, money + points, or keychain +
-points), set in the admin form and shown with its quote in the map popup.
+Each location has a compensation type (points only or money + points), set in the admin form and shown with its quote in the map popup.
 Apply migration `0010_trip_destinations.sql` before running this feature.
 
 Apply all migrations before using `/admin`. Accounts default to `user`; public sign-up cannot grant admin access. After the first administrator signs up, promote that account using an exact email match in D1:

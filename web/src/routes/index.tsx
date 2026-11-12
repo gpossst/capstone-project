@@ -10,7 +10,6 @@ import {
   CircleUser,
   Compass,
   Footprints,
-  Gift,
   Info,
   LayoutGrid,
   LocateFixed,
@@ -21,7 +20,7 @@ import {
   X,
 } from 'lucide-react'
 import 'leaflet/dist/leaflet.css'
-import { PIN_SVG } from '#/components/visited-places-map'
+import { NEW_PIN_SVG, PIN_SVG } from '#/components/visited-places-map'
 import { getLocations } from '#/lib/locations.functions'
 import { COMPENSATION_LABELS } from '#/lib/compensation'
 
@@ -83,6 +82,17 @@ function formatPoints(points: number) {
 }
 
 type Location = ReturnType<typeof Route.useLoaderData>[number]
+
+function PendingAhead({ location }: { location: Location }) {
+  if (location.compensation !== 'money' || !location.pendingCount) return null
+  const n = location.pendingCount
+  return (
+    <p className="text-sm text-muted-foreground">
+      {n} {n === 1 ? 'photo is' : 'photos are'} pending review ahead of you.
+      The money goes to the first accepted photo.
+    </p>
+  )
+}
 type RouteInfo = { name: string; meters: number; seconds: number }
 
 export const Route = createFileRoute('/')({
@@ -601,16 +611,23 @@ function Home() {
         }
       }
 
-      const icon = L.divIcon({
-        className: 'map-pin',
-        html: PIN_SVG,
-        iconSize: [28, 40],
-        iconAnchor: [14, 40],
-        popupAnchor: [0, -36],
-        tooltipAnchor: [14, -20],
-      })
+      const pinIcon = (html: string) =>
+        L.divIcon({
+          className: 'map-pin',
+          html,
+          iconSize: [28, 40],
+          iconAnchor: [14, 40],
+          popupAnchor: [0, -36],
+          tooltipAnchor: [14, -20],
+        })
+      const icon = pinIcon(PIN_SVG)
+      const newIcon = pinIcon(NEW_PIN_SVG)
+      const dayAgo = Date.now() - 24 * 60 * 60 * 1000
       for (const location of locations) {
-        L.marker([location.latitude, location.longitude], { icon })
+        L.marker([location.latitude, location.longitude], {
+          icon:
+            new Date(location.releaseDate).getTime() > dayAgo ? newIcon : icon,
+        })
           .addTo(map)
 
           .bindTooltip(() => {
@@ -627,20 +644,6 @@ function Home() {
               address.textContent = location.address
               address.style.marginTop = '4px'
               tooltip.appendChild(address)
-            }
-
-            // Location type (if available)
-            if (location.type) {
-              const type = document.createElement('div')
-
-              // Format values such as "historic_site" as "Historic Site".
-              const formattedType = location.type
-                .replace(/[_-]/g, ' ')
-                .replace(/\b\w/g, (character) => character.toUpperCase())
-
-              type.textContent = `Type: ${formattedType}`
-              type.style.marginTop = '4px'
-              tooltip.appendChild(type)
             }
 
             return tooltip
@@ -897,18 +900,6 @@ function Home() {
                     <strong>Address:</strong> {selectedLocation.address}
                   </p>
                 )}
-
-                {/* Format the location type for readability. */}
-                {selectedLocation.type && (
-                  <p>
-                    <strong>Type:</strong>{' '}
-                    {selectedLocation.type
-                      .replace(/[_-]/g, ' ')
-                      .replace(/\b\w/g, (character: string) =>
-                        character.toUpperCase(),
-                      )}
-                  </p>
-                )}
               </div>
               <button
                 type="button"
@@ -929,6 +920,7 @@ function Home() {
               </span>
               <p>{estimate}</p>
             </div>
+            <PendingAhead location={selectedLocation} />
             {session ? (
               !trip && (
                 <button
@@ -1042,6 +1034,7 @@ function Home() {
               <span>{COMPENSATION_LABELS[target.compensation]}</span>
               <p role="status">{rewardText}</p>
             </div>
+            <PendingAhead location={target} />
             <button
               type="button"
               className="auth-button"
@@ -1072,6 +1065,7 @@ function Home() {
                   </span>
                   <p role="status">{rewardText}</p>
                 </div>
+                <PendingAhead location={tripDestination} />
               </>
             )}
             <div className="map-route">
@@ -1160,20 +1154,8 @@ function Home() {
             <div>
               <strong>Money</strong>
               <p>
-                First photo at a money marker wins $10. The top three on the
+                First photo at a money marker wins $5. The top three on the
                 leaderboard win $30, $20, and $10 when the competition ends.
-              </p>
-            </div>
-          </li>
-          <li>
-            <span className="info-icon">
-              <Gift size={18} aria-hidden="true" />
-            </span>
-            <div>
-              <strong>Trinkets</strong>
-              <p>
-                Finish a trinket marker and we’ll tell you where to pick up a
-                3D-printed Hokie Bird.
               </p>
             </div>
           </li>
