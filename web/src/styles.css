@@ -659,10 +659,6 @@ a.map-location-button {
   border-radius: 0.5rem;
   background: var(--muted);
 }
-.upload-signin {
-  padding-block: 0.5rem;
-  font-weight: 700;
-}
 .info-dialog {
   box-sizing: border-box;
   width: min(28rem, calc(100vw - 2rem));

@@ -259,19 +259,15 @@ function Home() {
           ) <= SUBMISSION_RADIUS_METERS,
       )
     : []
-  const [selectedLocationId, setSelectedLocationId] = useState<number | null>(
-    null,
-  )
-  const target =
-    nearby.find((location) => location.id === selectedLocationId) ??
-    nearby.find((_, index) => index === 0)
+  // Uploads are only offered at the marker the user is routing to, so nearby
+  // markers never compete for the submission.
+  const target = nearby.find((location) => location.id === trip?.destination_id)
 
   const [reward, setReward] = useState<Awaited<
     ReturnType<typeof getSubmissionReward>
   > | null>(null)
   const [rewardError, setRewardError] = useState(false)
-  // Away from every marker, the trip card shows the destination's reward.
-  const rewardLocationId = target?.id ?? trip?.destination_id
+  const rewardLocationId = trip?.destination_id
   const tripId = trip?.id
   useEffect(() => {
     let disposed = false
@@ -786,17 +782,15 @@ function Home() {
   const tripDestination = locations.find(
     (location) => location.id === trip?.destination_id,
   )
-  const rewardText = !trip
-    ? '0 points without a trip'
-    : rewardError
-      ? 'Points confirmed after upload'
-      : !reward
-        ? 'Calculating points…'
-        : !reward.quoted
-          ? '0 points — destination was not started'
-          : reward.alreadyEarned
-            ? EARNED_MESSAGE
-            : `${formatPoints(reward.points)} after approval`
+  const rewardText = rewardError
+    ? 'Points confirmed after upload'
+    : !reward
+      ? 'Calculating points…'
+      : !reward.quoted
+        ? '0 points — destination was not started'
+        : reward.alreadyEarned
+          ? EARNED_MESSAGE
+          : `${formatPoints(reward.points)} after approval`
 
   const photoGuideButton = (
     <button
@@ -886,80 +880,78 @@ function Home() {
         )}
       </nav>
       <div className="map-location-status">
-        {selectedLocation &&
-          selectedLocation.id !== target?.id &&
-          selectedLocation.id !== tripDestination?.id && (
-            <div className="map-upload">
-              <div className="map-selected-header">
-                <div>
-                  <h2>{selectedLocation.name}</h2>
+        {selectedLocation && selectedLocation.id !== tripDestination?.id && (
+          <div className="map-upload">
+            <div className="map-selected-header">
+              <div>
+                <h2>{selectedLocation.name}</h2>
 
-                  {/* Display the location description when available. */}
-                  {selectedLocation.description && (
-                    <p>{selectedLocation.description}</p>
-                  )}
+                {/* Display the location description when available. */}
+                {selectedLocation.description && (
+                  <p>{selectedLocation.description}</p>
+                )}
 
-                  {/* Show the address for the selected map destination. */}
-                  {selectedLocation.address && (
-                    <p>
-                      <strong>Address:</strong> {selectedLocation.address}
-                    </p>
-                  )}
+                {/* Show the address for the selected map destination. */}
+                {selectedLocation.address && (
+                  <p>
+                    <strong>Address:</strong> {selectedLocation.address}
+                  </p>
+                )}
 
-                  {/* Format the location type for readability. */}
-                  {selectedLocation.type && (
-                    <p>
-                      <strong>Type:</strong>{' '}
-                      {selectedLocation.type
-                        .replace(/[_-]/g, ' ')
-                        .replace(/\b\w/g, (character: string) =>
-                          character.toUpperCase(),
-                        )}
-                    </p>
-                  )}
-                </div>
+                {/* Format the location type for readability. */}
+                {selectedLocation.type && (
+                  <p>
+                    <strong>Type:</strong>{' '}
+                    {selectedLocation.type
+                      .replace(/[_-]/g, ' ')
+                      .replace(/\b\w/g, (character: string) =>
+                        character.toUpperCase(),
+                      )}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                className="map-selected-close"
+                aria-label="Close"
+                onClick={() => setSelectedLocation(null)}
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            </div>
+            <div className="map-selected-reward">
+              <span>
+                {
+                  COMPENSATION_LABELS[
+                    selectedLocation.compensation as keyof typeof COMPENSATION_LABELS
+                  ]
+                }
+              </span>
+              <p>{estimate}</p>
+            </div>
+            {session ? (
+              !trip && (
                 <button
                   type="button"
-                  className="map-selected-close"
-                  aria-label="Close"
-                  onClick={() => setSelectedLocation(null)}
+                  className="map-location-button"
+                  disabled={tripLoading || tripBusy || uploading}
+                  onClick={() => void beginTrip(selectedLocation)}
                 >
-                  <X size={18} aria-hidden="true" />
+                  {tripLoading
+                    ? 'Loading trip…'
+                    : tripBusy
+                      ? 'Starting trip…'
+                      : 'Start trip'}
                 </button>
-              </div>
-              <div className="map-selected-reward">
-                <span>
-                  {
-                    COMPENSATION_LABELS[
-                      selectedLocation.compensation as keyof typeof COMPENSATION_LABELS
-                    ]
-                  }
-                </span>
-                <p>{estimate}</p>
-              </div>
-              {session ? (
-                !trip && (
-                  <button
-                    type="button"
-                    className="map-location-button"
-                    disabled={tripLoading || tripBusy || uploading}
-                    onClick={() => void beginTrip(selectedLocation)}
-                  >
-                    {tripLoading
-                      ? 'Loading trip…'
-                      : tripBusy
-                        ? 'Starting trip…'
-                        : 'Start trip'}
-                  </button>
-                )
-              ) : (
-                <Link to="/login" className="map-location-button">
-                  Log in to start trip
-                </Link>
-              )}
-              {photoGuideButton}
-            </div>
-          )}
+              )
+            ) : (
+              <Link to="/login" className="map-location-button">
+                Log in to start trip
+              </Link>
+            )}
+            {photoGuideButton}
+          </div>
+        )}
         {!trip &&
           (routeInfo ? routeInfo.name !== target?.name : routeMessage) && (
             <div className="map-route" role="status">
@@ -1043,54 +1035,27 @@ function Home() {
         )}
         {target && !pendingPhoto && (
           <div className="map-upload">
-            {nearby.length > 1 ? (
-              <label>
-                You’re at
-                <select
-                  value={target.id}
-                  disabled={uploading || tripBusy}
-                  onChange={(event) =>
-                    setSelectedLocationId(Number(event.target.value))
-                  }
-                >
-                  {nearby.map((location) => (
-                    <option key={location.id} value={location.id}>
-                      {location.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : (
-              <div className="map-selected-header">
-                <h2>You’re at {target.name}</h2>
-              </div>
-            )}
+            <div className="map-selected-header">
+              <h2>You’re at {target.name}</h2>
+            </div>
             <div className="map-selected-reward">
               <span>{COMPENSATION_LABELS[target.compensation]}</span>
-              {session && <p role="status">{rewardText}</p>}
+              <p role="status">{rewardText}</p>
             </div>
-            {session ? (
-              <>
-                <button
-                  type="button"
-                  className="auth-button"
-                  disabled={uploading || tripBusy}
-                  onClick={() => {
-                    photoLocation.current = target
-                    photoInput.current?.click()
-                  }}
-                >
-                  Upload a photo
-                </button>
-                <p className="text-sm text-muted-foreground">
-                  Accepted photos appear in the public gallery.
-                </p>
-              </>
-            ) : (
-              <Link to="/login" className="upload-signin">
-                Sign in to upload a photo
-              </Link>
-            )}
+            <button
+              type="button"
+              className="auth-button"
+              disabled={uploading || tripBusy}
+              onClick={() => {
+                photoLocation.current = target
+                photoInput.current?.click()
+              }}
+            >
+              Upload a photo
+            </button>
+            <p className="text-sm text-muted-foreground">
+              Accepted photos appear in the public gallery.
+            </p>
             {photoGuideButton}
           </div>
         )}
