@@ -634,3 +634,22 @@ test('public gallery serves only accepted photos and removes access after reject
   )
   assert.ok(invalid.error)
 })
+
+test('one submission stores and serves several photos', async () => {
+  const cookie = await signup()
+  const location = await releasedLocation()
+  const form = uploadForm(location)
+  const webp = Buffer.from('RIFF\0\0\0\0WEBPVP8 ', 'binary')
+  form.append('photo', new File([webp], 'second.webp', { type: 'image/webp' }))
+  const uploaded = await serverFunction('submitPhoto', cookie, form)
+  assert.equal(uploaded.status, 200, JSON.stringify(uploaded.error))
+  const base = `${origin}/api/submissions/${uploaded.result.id}/photo`
+  const get = (n) => fetch(`${base}?n=${n}`, { headers: { Cookie: cookie } })
+  const first = await get(0)
+  assert.equal(first.headers.get('content-type'), 'image/png')
+  assert.deepEqual(Buffer.from(await first.arrayBuffer()), photoBytes)
+  const second = await get(1)
+  assert.equal(second.headers.get('content-type'), 'image/webp')
+  assert.deepEqual(Buffer.from(await second.arrayBuffer()), webp)
+  for (const n of [2, -1, 'x']) assert.equal((await get(n)).status, 404)
+})

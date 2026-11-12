@@ -1,5 +1,6 @@
 export const SUBMISSION_RADIUS_METERS = 30.48
 export const MAX_PHOTO_BYTES = 10 * 1024 * 1024
+export const MAX_PHOTOS = 5
 
 export const ALLOWED_PHOTO_TYPES = [
   'image/jpeg',
@@ -79,7 +80,7 @@ type UploadInput = {
   latitude: number
   longitude: number
   accuracy: number
-  photo: File
+  photos: File[]
   routeId: string | null
 }
 
@@ -102,7 +103,7 @@ export function validateUpload(value: unknown): UploadInput {
   const latitude = numberField('latitude')
   const longitude = numberField('longitude')
   const accuracy = numberField('accuracy')
-  const photo = value.get('photo')
+  const photos = value.getAll('photo')
   const routeId = value.get('routeId')
   if (
     routeId !== null &&
@@ -121,14 +122,27 @@ export function validateUpload(value: unknown): UploadInput {
   if (!Number.isFinite(accuracy) || accuracy < 0 || accuracy > 100_000) {
     throw new Error('Invalid location accuracy.')
   }
-  if (
-    !(photo instanceof File) ||
-    photo.size === 0 ||
-    photo.size > MAX_PHOTO_BYTES
-  ) {
-    throw new Error('Photo must be between 1 byte and 10 MiB.')
+  if (photos.length === 0 || photos.length > MAX_PHOTOS) {
+    throw new Error(`Choose between 1 and ${MAX_PHOTOS} photos.`)
   }
-  if (!isAllowedPhotoType(photo.type))
-    throw new Error('Unsupported photo type.')
-  return { locationId, tripId, latitude, longitude, accuracy, photo, routeId }
+  for (const photo of photos) {
+    if (
+      !(photo instanceof File) ||
+      photo.size === 0 ||
+      photo.size > MAX_PHOTO_BYTES
+    ) {
+      throw new Error('Photo must be between 1 byte and 10 MiB.')
+    }
+    if (!isAllowedPhotoType(photo.type))
+      throw new Error('Unsupported photo type.')
+  }
+  return {
+    locationId,
+    tripId,
+    latitude,
+    longitude,
+    accuracy,
+    photos: photos as File[],
+    routeId,
+  }
 }

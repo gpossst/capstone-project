@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import {
   ALLOWED_PHOTO_TYPES,
   MAX_PHOTO_BYTES,
+  MAX_PHOTOS,
   SUBMISSION_RADIUS_METERS,
   distanceMeters,
   hasValidPhotoSignature,
@@ -98,6 +99,21 @@ test('upload validation rejects missing fields, invalid IDs, empty and oversized
     )
     assert.throws(() => validateUpload(invalid), /Photo must/)
   }
+  const jpeg = () =>
+    new File([Uint8Array.from([0xff, 0xd8, 0xff])], 'photo.jpg', {
+      type: 'image/jpeg',
+    })
+  const several = form()
+  for (let n = 1; n < MAX_PHOTOS; n++) several.append('photo', jpeg())
+  assert.equal(validateUpload(several).photos.length, MAX_PHOTOS)
+  several.append('photo', jpeg())
+  assert.throws(() => validateUpload(several), /between 1 and 5 photos/)
+  const none = form()
+  none.delete('photo')
+  assert.throws(() => validateUpload(none), /between 1 and 5 photos/)
+  const badSecond = form()
+  badSecond.append('photo', new File(['x'], 'a.gif', { type: 'image/gif' }))
+  assert.throws(() => validateUpload(badSecond), /Unsupported/)
 })
 
 test('distance handles the radius boundary and antimeridian', () => {

@@ -23,6 +23,7 @@ import {
 } from './trips'
 import { reserveUploadAttempt } from './upload-rate-limit'
 import {
+  MAX_PHOTOS,
   MAX_PHOTO_BYTES,
   SUBMISSION_RADIUS_METERS,
   distanceMeters,
@@ -53,7 +54,7 @@ export const submitPhoto = createServerFn({ method: 'POST' })
     const contentLength = Number(getRequestHeader('content-length'))
     if (
       Number.isFinite(contentLength) &&
-      contentLength > MAX_PHOTO_BYTES + 64 * 1024
+      contentLength > MAX_PHOTOS * MAX_PHOTO_BYTES + 64 * 1024
     ) {
       throw new Error('Upload is too large.')
     }
@@ -100,10 +101,16 @@ export const submitPhoto = createServerFn({ method: 'POST' })
         throw new Error('Stop routing to this location before uploading.')
       routeDistanceMeters = route.distanceMeters
     }
-    const bytes = new Uint8Array(await form.photo.arrayBuffer())
-    if (!hasValidPhotoSignature(bytes, form.photo.type as AllowedPhotoType)) {
-      throw new Error('Photo content does not match its type.')
-    }
+    const photos = await Promise.all(
+      form.photos.map(async (photo) => {
+        const bytes = new Uint8Array(await photo.arrayBuffer())
+        const type = photo.type as AllowedPhotoType
+        if (!hasValidPhotoSignature(bytes, type)) {
+          throw new Error('Photo content does not match its type.')
+        }
+        return { bytes, type }
+      }),
+    )
 
     if (form.tripId) {
       await recordPosition(
@@ -116,10 +123,22 @@ export const submitPhoto = createServerFn({ method: 'POST' })
 
     const id = crypto.randomUUID()
     const key = `submissions/${context.uploadUserId}/${id}`
-    await env.SUBMISSIONS_BUCKET.put(key, bytes, {
-      httpMetadata: { contentType: form.photo.type },
-      customMetadata: { ownerId: context.uploadUserId, submissionId: id },
-    })
+    const keys = photos.map((_, n) => (n === 0 ? key : `${key}/${n}`))
+    const deletePhotos = () =>
+      env.SUBMISSIONS_BUCKET.delete(keys).catch(() => undefined)
+    try {
+      await Promise.all(
+        photos.map(({ bytes, type }, n) =>
+          env.SUBMISSIONS_BUCKET.put(keys[n], bytes, {
+            httpMetadata: { contentType: type },
+            customMetadata: { ownerId: context.uploadUserId, submissionId: id },
+          }),
+        ),
+      )
+    } catch (error) {
+      await deletePhotos()
+      throw error
+    }
     try {
       const insert = db.insert(submissions).values({
         tripId: form.tripId,
@@ -131,7 +150,8 @@ export const submitPhoto = createServerFn({ method: 'POST' })
         accuracy: form.accuracy,
         routeDistanceMeters,
         photoKey: key,
-        photoType: form.photo.type as AllowedPhotoType,
+        photoType: photos[0].type,
+        photoCount: photos.length,
       })
       if (form.tripId) {
         await db.batch([
@@ -151,7 +171,7 @@ export const submitPhoto = createServerFn({ method: 'POST' })
         await insert
       }
     } catch (error) {
-      await env.SUBMISSIONS_BUCKET.delete(key).catch(() => undefined)
+      await deletePhotos()
       throw error
     }
     const tooFast = form.tripId

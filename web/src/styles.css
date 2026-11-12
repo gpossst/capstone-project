@@ -641,6 +641,17 @@ a.map-location-button {
   gap: 0.375rem;
   font-weight: 600;
 }
+.photo-confirm-previews {
+  display: flex;
+  gap: 0.5rem;
+  overflow-x: auto;
+}
+.photo-confirm-previews .photo-confirm-preview {
+  flex: 0 0 auto;
+  width: auto;
+  max-width: 70%;
+  height: 30dvh;
+}
 .photo-confirm-preview {
   width: 100%;
   max-height: 30dvh;
@@ -1157,6 +1168,18 @@ a.map-location-button {
   background: var(--background);
   border-radius: 0.5rem;
 }
+.admin-review-photos {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.5rem;
+  align-content: start;
+}
+.admin-review-photos > a:first-child {
+  grid-column: 1 / -1;
+}
+.admin-review-photos > a:not(:first-child) img {
+  height: 64px;
+}
 .admin-review p {
   margin: 0.4rem 0;
 }
@@ -1186,7 +1209,7 @@ a.map-location-button {
   .admin-review {
     grid-template-columns: minmax(0, 1fr);
   }
-  .admin-review img {
+  .admin-review-photos > a:first-child img {
     height: 240px;
   }
   .admin-toolbar > label {

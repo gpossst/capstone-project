@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm'
 import { getDb } from '#/db'
 import { submissions, user } from '#/db/schema'
 import { getAuth } from '#/lib/auth'
+import { isAllowedPhotoType } from '#/lib/submissions'
 
 export const Route = createFileRoute('/api/submissions/$id/photo')({
   server: {
@@ -18,6 +19,7 @@ export const Route = createFileRoute('/api/submissions/$id/photo')({
             userId: submissions.userId,
             photoKey: submissions.photoKey,
             photoType: submissions.photoType,
+            photoCount: submissions.photoCount,
           })
           .from(submissions)
           .where(eq(submissions.id, params.id))
@@ -33,11 +35,22 @@ export const Route = createFileRoute('/api/submissions/$id/photo')({
         ) {
           return new Response('Not found', { status: 404 })
         }
-        const object = await env.SUBMISSIONS_BUCKET.get(submission.photoKey)
-        if (!object) return new Response('Not found', { status: 404 })
+        // ?n=1.. selects an extra photo; the cover is n=0.
+        const n = Number(new URL(request.url).searchParams.get('n') ?? 0)
+        if (!Number.isInteger(n) || n < 0 || n >= submission.photoCount) {
+          return new Response('Not found', { status: 404 })
+        }
+        const object = await env.SUBMISSIONS_BUCKET.get(
+          n === 0 ? submission.photoKey : `${submission.photoKey}/${n}`,
+        )
+        const contentType =
+          n === 0 ? submission.photoType : object?.httpMetadata?.contentType
+        if (!object || !contentType || !isAllowedPhotoType(contentType)) {
+          return new Response('Not found', { status: 404 })
+        }
         return new Response(object.body, {
           headers: {
-            'Content-Type': submission.photoType,
+            'Content-Type': contentType,
             'Content-Length': String(object.size),
             'Cache-Control': 'private, no-store',
             'X-Content-Type-Options': 'nosniff',

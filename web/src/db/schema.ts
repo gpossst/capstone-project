@@ -19,9 +19,7 @@ export const user = sqliteTable('user', {
   role: text('role', { enum: ['user', 'admin'] })
     .notNull()
     .default('user'),
-    banned: integer('banned', { mode: 'boolean' })
-    .notNull()
-    .default(false),
+  banned: integer('banned', { mode: 'boolean' }).notNull().default(false),
 
   // Optional explanation recorded when an account is banned.
   banReason: text('ban_reason'),
@@ -234,6 +232,8 @@ export const submissions = sqliteTable(
     photoType: text('photo_type', {
       enum: ['image/jpeg', 'image/png', 'image/webp'],
     }).notNull(),
+    // Extra photos live at `${photoKey}/${n}` for n in 1..photoCount-1.
+    photoCount: integer('photo_count').notNull().default(1),
     reviewNote: text('review_note'),
     createdAt: timestamp('created_at')
       .notNull()

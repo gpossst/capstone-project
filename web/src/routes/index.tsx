@@ -42,7 +42,11 @@ import {
 } from '#/lib/trips.functions'
 import { estimatePoints } from '#/lib/trips'
 import { submitPhoto } from '#/lib/submissions.functions'
-import { distanceMeters, SUBMISSION_RADIUS_METERS } from '#/lib/submissions'
+import {
+  distanceMeters,
+  MAX_PHOTOS,
+  SUBMISSION_RADIUS_METERS,
+} from '#/lib/submissions'
 import { followRoute } from '#/lib/route'
 import type { LatLng } from '#/lib/route'
 
@@ -98,15 +102,15 @@ function Home() {
     'preparing' | 'uploading' | null
   >(null)
   const uploading = uploadState !== null
-  // A chosen photo waits here for the user to confirm or swap it.
+  // Chosen photos wait here for the user to confirm or swap them.
   const [pendingPhoto, setPendingPhoto] = useState<{
-    file: File
-    url: string
+    files: File[]
+    urls: string[]
     location: Location
   } | null>(null)
   useEffect(() => {
     if (!pendingPhoto) return
-    return () => URL.revokeObjectURL(pendingPhoto.url)
+    return () => pendingPhoto.urls.forEach((url) => URL.revokeObjectURL(url))
   }, [pendingPhoto])
   const [uploadMessage, setUploadMessage] = useState('')
   const [uploadError, setUploadError] = useState('')
@@ -297,12 +301,15 @@ function Home() {
     return () => window.clearTimeout(timeout)
   }, [position])
 
-  async function upload(photo: File, location: Location) {
+  async function upload(photos: File[], location: Location) {
     setUploadError('')
     setUploadMessage('')
     setUploadState('preparing')
     try {
-      const optimized = await optimizePhoto(photo)
+      // One at a time: decoding several full-size photos at once can exhaust
+      // memory on phones.
+      const optimized: File[] = []
+      for (const photo of photos) optimized.push(await optimizePhoto(photo))
       // Recheck at upload time: a user may walk away while choosing a photo.
       const fresh = await getCurrentPosition()
       setPosition(fresh)
@@ -321,7 +328,7 @@ function Home() {
       data.set('latitude', String(fresh.coords.latitude))
       data.set('longitude', String(fresh.coords.longitude))
       data.set('accuracy', String(fresh.coords.accuracy))
-      data.set('photo', optimized)
+      for (const photo of optimized) data.append('photo', photo)
       await trackingQueue.current
       if (tripRef.current) data.set('tripId', tripRef.current.id)
       setUploadState('uploading')
@@ -334,12 +341,16 @@ function Home() {
       )
       clearRoute.current?.()
       await router.invalidate()
+      const submittedLabel =
+        photos.length > 1
+          ? `${photos.length} photos submitted.`
+          : 'Photo submitted.'
       setUploadMessage(
         submitted.tooFast
-          ? 'Photo submitted. No points: you arrived faster than walking or biking pace.'
+          ? `${submittedLabel} No points: you arrived faster than walking or biking pace.`
           : submitted.alreadyEarned
-            ? 'Photo submitted. No new points.'
-            : `Photo submitted. ${formatPoints(submitted.points)} pending approval.`,
+            ? `${submittedLabel} No new points.`
+            : `${submittedLabel} ${formatPoints(submitted.points)} pending approval.`,
       )
     } catch (error) {
       setUploadError(
@@ -973,38 +984,49 @@ function Home() {
           <div className="map-upload">
             <div className="map-selected-header">
               <div>
-                <h2>Submit this photo?</h2>
+                <h2>
+                  {pendingPhoto.files.length > 1
+                    ? `Submit these ${pendingPhoto.files.length} photos?`
+                    : 'Submit this photo?'}
+                </h2>
                 <p>{pendingPhoto.location.name}</p>
               </div>
               <button
                 type="button"
                 className="map-selected-close"
-                aria-label="Discard photo"
+                aria-label="Discard photos"
                 disabled={uploading}
                 onClick={() => setPendingPhoto(null)}
               >
                 <X size={18} aria-hidden="true" />
               </button>
             </div>
-            <img
-              className="photo-confirm-preview"
-              src={pendingPhoto.url}
-              alt="Your selected photo"
-            />
+            <div className="photo-confirm-previews">
+              {pendingPhoto.urls.map((url, n) => (
+                <img
+                  key={url}
+                  className="photo-confirm-preview"
+                  src={url}
+                  alt={`Your selected photo ${n + 1} of ${pendingPhoto.urls.length}`}
+                />
+              ))}
+            </div>
             {trip && <p>Submitting ends your trip.</p>}
             <button
               type="button"
               className="auth-button"
               disabled={uploading || tripBusy}
               onClick={() =>
-                void upload(pendingPhoto.file, pendingPhoto.location)
+                void upload(pendingPhoto.files, pendingPhoto.location)
               }
             >
               {uploadState === 'preparing'
                 ? 'Preparing photo…'
                 : uploadState === 'uploading'
-                  ? 'Uploading photo…'
-                  : 'Submit photo'}
+                  ? 'Uploading…'
+                  : pendingPhoto.files.length > 1
+                    ? 'Submit photos'
+                    : 'Submit photo'}
             </button>
             <button
               type="button"
@@ -1015,7 +1037,7 @@ function Home() {
                 photoInput.current?.click()
               }}
             >
-              Choose a different photo
+              Choose different photos
             </button>
           </div>
         )}
@@ -1366,16 +1388,19 @@ function Home() {
         ref={photoInput}
         type="file"
         accept="image/jpeg,image/png,image/webp"
+        multiple
         hidden
         onChange={(event) => {
-          const photo = event.target.files?.[0]
+          const files = Array.from(event.target.files ?? [])
           event.target.value = ''
           const location = photoLocation.current
-          if (photo && location) {
+          if (files.length > MAX_PHOTOS) {
+            setUploadError(`Choose up to ${MAX_PHOTOS} photos.`)
+          } else if (files.length && location) {
             setUploadError('')
             setPendingPhoto({
-              file: photo,
-              url: URL.createObjectURL(photo),
+              files,
+              urls: files.map((file) => URL.createObjectURL(file)),
               location,
             })
           }

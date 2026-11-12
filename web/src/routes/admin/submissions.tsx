@@ -184,20 +184,32 @@ function ReviewItem({
   const [note, setNote] = useState(submission.reviewNote ?? '')
   return (
     <li className="admin-review">
-      <a
-        href={`/api/submissions/${submission.id}/photo`}
-        target="_blank"
-        rel="noreferrer"
-        aria-label={`Open full photo of ${submission.locationName} by ${submission.userName}`}
-      >
-        <img
-          src={`/api/submissions/${submission.id}/photo`}
-          alt={`Submission for ${submission.locationName}`}
-          loading="lazy"
-          width="320"
-          height="240"
-        />
-      </a>
+      <div className="admin-review-photos">
+        {Array.from({ length: submission.photoCount }, (_, n) => {
+          const src = `/api/submissions/${submission.id}/photo?n=${n}`
+          const label =
+            submission.photoCount > 1
+              ? ` (${n + 1} of ${submission.photoCount})`
+              : ''
+          return (
+            <a
+              key={n}
+              href={src}
+              target="_blank"
+              rel="noreferrer"
+              aria-label={`Open full photo of ${submission.locationName} by ${submission.userName}${label}`}
+            >
+              <img
+                src={src}
+                alt={`Submission for ${submission.locationName}${label}`}
+                loading="lazy"
+                width="320"
+                height="240"
+              />
+            </a>
+          )
+        })}
+      </div>
       <div>
         <div className="admin-section-heading">
           <h3>{submission.locationName}</h3>

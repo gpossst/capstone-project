@@ -46,6 +46,7 @@ export const getAdminData = createServerFn({ method: 'GET' })
           latitude: submissions.latitude,
           longitude: submissions.longitude,
           accuracy: submissions.accuracy,
+          photoCount: submissions.photoCount,
         })
         .from(submissions)
         .innerJoin(locations, eq(submissions.locationId, locations.id))
