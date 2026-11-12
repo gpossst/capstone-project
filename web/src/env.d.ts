@@ -4,5 +4,7 @@ declare namespace Cloudflare {
     BETTER_AUTH_SECRET: string
     BETTER_AUTH_URL: string
     SUBMISSIONS_BUCKET: R2Bucket
+    RESEND_API_KEY: string
+    RESEND_FROM_EMAIL: string
   }
 }
