@@ -20,12 +20,15 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
         email: String(data.get('email')).trim(),
         password: String(data.get('password')),
       }
+
       const result = signup
         ? await authClient.signUp.email({
             ...credentials,
             name: String(data.get('username')).trim(),
+            callbackURL: `${window.location.origin}/verify-email?verified=1`,
           })
         : await authClient.signIn.email(credentials)
+
       if (result.error) {
         setError(
           result.error.message ||
@@ -116,6 +119,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
                   {error}
                 </p>
               )}
+
               <button className="auth-button" type="submit">
                 {pending
                   ? 'Please wait…'
@@ -125,6 +129,19 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
               </button>
             </fieldset>
           </form>
+
+          {/* Show password recovery only on the login page. */}
+          {!signup && (
+            <p className="auth-switch">
+              <Link to="/forgot-password">Forgot your password?</Link>
+            </p>
+          )}
+
+          {/* Allow users to request or resend email verification. */}
+          <p className="auth-switch">
+            <Link to="/verify-email">Need to verify your email?</Link>
+          </p>
+
           <p className="auth-switch">
             {signup ? 'Already have an account? ' : 'New here? '}
             <Link to={signup ? '/login' : '/signup'}>
