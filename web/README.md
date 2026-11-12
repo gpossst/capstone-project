@@ -8,10 +8,10 @@ Admins create locations and give each a release date in the admin app. Once a lo
 
 ### Product and launch
 
-- [ ] Redesign the app.
+- [x] Redesign the app.
 - [x] Add fixed trip quotes, gated on accepted location submissions and awarded once per user/location.
 - [x] Add a leaderboard with weekly/all-time rankings, personal rank outside the top ten, overtake targets, and weekly winner badges.
-- [ ] Populate locations and their release dates, and test the release schedule.
+- [x] Populate locations and their release dates, and test the release schedule.
 
 ### Admin functionality
 
