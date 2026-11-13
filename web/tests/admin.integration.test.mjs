@@ -123,6 +123,70 @@ function createLocation() {
   return id
 }
 
+test('submission review shows payment details and points without duplicate awards', async () => {
+  const admin = await signup({ asAdmin: true })
+  const owner = await signup()
+  const locationId = createLocation()
+  const ids = Array.from({ length: 4 }, () => randomUUID())
+  try {
+    sql(`UPDATE locations SET compensation = 'money' WHERE id = ${locationId};
+      UPDATE user SET venmo_username = 'hokie_bird' WHERE id = '${owner.id}'`)
+    for (const id of ids) {
+      sql(`INSERT INTO submissions
+        (id, user_id, location_id, latitude, longitude, accuracy, photo_key, photo_type, created_at, updated_at, route_distance_meters)
+        VALUES ('${id}', '${owner.id}', ${locationId}, 37.2296, -80.4139, 5, '${id}', 'image/png', 0, 0, 1609.344)`)
+    }
+    const rows = async () => {
+      const response = await rpc('getAdminData', admin.cookie)
+      assert.equal(response.status, 200)
+      return response.result.submissions.filter((row) => ids.includes(row.id))
+    }
+    for (const row of await rows()) {
+      assert.equal(row.compensation, 'money')
+      assert.equal(row.moneyWinnerId, null)
+      assert.equal(row.venmoUsername, 'hokie_bird')
+      assert.equal(row.points, 100)
+      assert.equal(row.awardedPoints, null)
+    }
+    const tripId = randomUUID()
+    sql(`INSERT INTO trips (id, user_id, latitude, longitude, created_at)
+      VALUES ('${tripId}', '${owner.id}', 37.2296, -80.4139, 0);
+      UPDATE submissions SET trip_id = '${tripId}' WHERE id = '${ids[3]}'`)
+    assert.equal((await rows()).find((row) => row.id === ids[3]).points, 0)
+    sql(`INSERT INTO trip_locations (trip_id, location_id, distance_meters, cumulative_meters, points)
+      VALUES ('${tripId}', ${locationId}, 500, 500, 27)`)
+    assert.equal((await rows()).find((row) => row.id === ids[3]).points, 27)
+    sql(`UPDATE user SET venmo_username = NULL WHERE id = '${owner.id}'`)
+    for (const row of await rows()) assert.equal(row.venmoUsername, null)
+    const review = async (id, status) => {
+      const response = await rpc('reviewSubmission', admin.cookie, {
+        id,
+        status,
+        reviewNote: '',
+      })
+      assert.ok(response.result?.id, response.error?.message)
+    }
+    await review(ids[0], 'rejected')
+    for (const row of await rows()) assert.equal(row.awardedPoints, null)
+    await review(ids[1], 'accepted')
+    for (const row of await rows()) assert.equal(row.awardedPoints, 100)
+    // Ensure later acceptance wins neither by submission time nor ID ordering.
+    sql(`UPDATE submissions SET updated_at = 1 WHERE id = '${ids[1]}'`)
+    await review(ids[2], 'accepted')
+    for (const row of await rows()) {
+      assert.equal(row.moneyWinnerId, ids[1])
+      assert.equal(row.awardedPoints, 100)
+    }
+    sql(`UPDATE locations SET compensation = 'points' WHERE id = ${locationId}`)
+    for (const row of await rows()) assert.equal(row.compensation, 'points')
+    assert.equal((await rpc('getAdminData', owner.cookie)).status, 403)
+    assert.equal((await rpc('getAdminData')).status, 401)
+  } finally {
+    sql(`DELETE FROM user WHERE id IN ('${owner.id}', '${admin.id}');
+      DELETE FROM locations WHERE id = ${locationId}`)
+  }
+})
+
 test('admin authorization, private photos and review decisions', async () => {
   const owner = await signup()
   const admin = await signup({ asAdmin: true })

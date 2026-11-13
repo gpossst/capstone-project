@@ -182,6 +182,11 @@ function ReviewItem({
   onReview: (status: 'accepted' | 'rejected', note: string) => Promise<boolean>
 }) {
   const [note, setNote] = useState(submission.reviewNote ?? '')
+  const receivesMoney =
+    submission.compensation === 'money' &&
+    submission.status !== 'rejected' &&
+    (submission.moneyWinnerId === submission.id ||
+      (!submission.moneyWinnerId && submission.status === 'pending'))
   return (
     <li className="admin-review">
       <div className="admin-review-photos">
@@ -221,6 +226,32 @@ function ReviewItem({
         </div>
         <p>
           {submission.userName} · {submission.userEmail}
+        </p>
+        <p>
+          {submission.status === 'rejected'
+            ? '0 points · photo not accepted'
+            : submission.status === 'accepted'
+              ? `${(submission.awardedPoints ?? 0).toLocaleString('en-US')} points earned for this place`
+              : submission.awardedPoints !== null
+                ? '0 additional points · already earned for this place'
+                : `${submission.points.toLocaleString('en-US')} points if accepted`}
+        </p>
+        <p>
+          <strong>
+            {receivesMoney
+              ? submission.status === 'pending'
+                ? 'Venmo: $5 if accepted'
+                : 'Venmo: $5 award'
+              : 'Venmo: No payment required'}
+          </strong>
+          {receivesMoney && (
+            <>
+              <br />
+              {submission.venmoUsername
+                ? `Account: @${submission.venmoUsername}`
+                : 'No Venmo account saved. Ask the submitter to add it on their account page.'}
+            </>
+          )}
         </p>
         <p>
           <time dateTime={new Date(submission.createdAt).toISOString()}>
