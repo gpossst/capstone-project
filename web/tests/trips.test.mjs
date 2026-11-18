@@ -18,6 +18,7 @@ import {
   validateTripUpdate,
   voidFastTrip,
   MAX_TRIP_SPEED_MPS,
+  MAX_QUOTE_METERS,
 } from '../src/lib/trips.ts'
 
 function database() {
@@ -582,6 +583,31 @@ test('arriving faster than biking pace voids the quote before review awards it',
     submission(db, 'fast', 'trip', 1, 'pending')
     db.exec("UPDATE submissions SET status = 'accepted'")
     assert.equal(db.prepare(POINTS_TOTAL_SQL).get('owner').points, 0)
+  } finally {
+    db.close()
+  }
+})
+
+test('starts farther than two miles quote the 200-point cap', async () => {
+  const db = database()
+  const d1 = {
+    prepare: (sql) => ({
+      bind: (...args) => ({
+        first: async () => db.prepare(sql).get(...args) ?? null,
+        run: async () => db.prepare(sql).run(...args),
+      }),
+    }),
+  }
+  try {
+    // ~1,000 km away, like starting a trip in Florida.
+    const quote = await quoteTripDestination(d1, 'owner', 'trip', {
+      latitude: 9,
+      longitude: 0,
+      accuracy: 10,
+      locationId: 1,
+    })
+    assert.equal(quote.points, 200)
+    assert.equal(quote.distanceMeters, MAX_QUOTE_METERS)
   } finally {
     db.close()
   }

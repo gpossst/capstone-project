@@ -2,6 +2,9 @@ import { distanceMeters, validateCoordinates } from './submissions'
 
 export const METERS_PER_POINT = 1609.344 / 100
 
+// 2 miles = 200 points, the most one trip can quote.
+export const MAX_QUOTE_METERS = 2 * 1609.344
+
 export function estimatePoints(meters: number) {
   return Math.floor(meters / METERS_PER_POINT + 0.000000001)
 }
@@ -94,11 +97,15 @@ export async function quoteTripDestination(
     .bind(position.locationId, Date.now())
     .first<{ latitude: number; longitude: number }>()
   if (!location) throw new Error('Location is unavailable.')
-  const meters = distanceMeters(
-    position.latitude,
-    position.longitude,
-    location.latitude,
-    location.longitude,
+  // Starts beyond the cap still earn the capped quote; speed checks use it too.
+  const meters = Math.min(
+    MAX_QUOTE_METERS,
+    distanceMeters(
+      position.latitude,
+      position.longitude,
+      location.latitude,
+      location.longitude,
+    ),
   )
   await db
     .prepare(QUOTE_TRIP_LOCATION_SQL)
